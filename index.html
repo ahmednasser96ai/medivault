@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="./icon-512.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -44,35 +45,72 @@
     <p class="text-slate-600 font-semibold text-sm" id="loadingText">جاري التحميل...</p>
   </div>
 
-  <!-- AUTH SCREEN -->
-  <div id="authScreen" class="hidden min-h-screen flex flex-col justify-center px-5 py-10 max-w-md mx-auto">
-    <div class="flex justify-end mb-6">
+  <!-- AUTH SCREEN (SIGN IN & SIGN UP) -->
+  <div id="authScreen" class="hidden min-h-screen flex flex-col justify-center px-5 py-8 max-w-md mx-auto">
+    <div class="flex justify-end mb-4">
       <button onclick="toggleLang()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-sm">
         <span class="lang-toggle-label">EN</span>
       </button>
     </div>
-    <div class="bg-white rounded-3xl p-7 shadow-sm border border-slate-100">
-      <div class="w-14 h-14 rounded-2xl bg-brand-700 text-white flex items-center justify-center mb-5 shadow-md">
+    <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+      <div class="w-14 h-14 rounded-2xl bg-brand-700 text-white flex items-center justify-center mb-4 shadow-md">
         <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
       </div>
       <h1 class="text-2xl font-extrabold text-slate-900 mb-1" data-i18n="appTitle">ملفي الطبي</h1>
-      <p class="text-sm text-slate-500 mb-6" data-i18n="authSubtitle">سجّل الدخول للوصول إلى أرشيف العيلة الطبي</p>
+      <p class="text-sm text-slate-500 mb-5" data-i18n="authSubtitle">أرشيف الروشتات والتحاليل والملف الطبي للعيلة</p>
 
+      <!-- AUTH MODE TABS -->
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl mb-5">
+        <button type="button" id="authTabLogin" onclick="setAuthMode('login')"
+          class="py-2.5 rounded-xl text-xs font-bold transition bg-white text-brand-700 shadow-sm" data-i18n="signIn">تسجيل الدخول</button>
+        <button type="button" id="authTabSignup" onclick="setAuthMode('signup')"
+          class="py-2.5 rounded-xl text-xs font-bold transition text-slate-500" data-i18n="createAccount">إنشاء حساب جديد</button>
+      </div>
+
+      <!-- LOGIN FORM -->
       <form id="loginForm" class="space-y-4">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5" data-i18n="email">البريد الإلكتروني</label>
-          <input id="loginEmail" type="email" required placeholder="family@medivault.com"
+          <label class="block text-xs font-bold text-slate-600 mb-1.5" data-i18n="usernameOrEmail">اسم المستخدم أو البريد الإلكتروني</label>
+          <input id="loginEmail" type="text" required autocomplete="username" placeholder="ahmed أو name@gmail.com"
             class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 outline-none text-sm" />
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5" data-i18n="password">كلمة المرور</label>
-          <input id="loginPassword" type="password" required placeholder="••••••••"
+          <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••••"
             class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 outline-none text-sm" />
         </div>
-        <div id="authError" class="hidden text-xs font-semibold text-red-600 bg-red-50 border border-red-100 rounded-xl p-3"></div>
+        <div id="loginError" class="hidden text-xs font-semibold text-red-600 bg-red-50 border border-red-100 rounded-xl p-3"></div>
         <button type="submit" id="loginBtn"
           class="w-full py-3.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm shadow-md transition active:scale-[0.98]"
           data-i18n="signIn">تسجيل الدخول</button>
+      </form>
+
+      <!-- SIGNUP FORM -->
+      <form id="signupForm" class="hidden space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5" data-i18n="fullName">الاسم</label>
+          <input id="signupName" type="text" required placeholder="مثلاً: أحمد، ماما، سارة"
+            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5" data-i18n="chooseUsername">اختر اسم مستخدم (بالإنجليزي) أو إيميل</label>
+          <input id="signupUsername" type="text" required autocomplete="username" placeholder="مثلاً: sara2026"
+            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5" data-i18n="password">كلمة المرور</label>
+          <input id="signupPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="6 حروف أو أرقام على الأقل"
+            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5" data-i18n="confirmPassword">تأكيد كلمة المرور</label>
+          <input id="signupConfirm" type="password" required minlength="6" autocomplete="new-password" placeholder="••••••••"
+            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 outline-none text-sm" />
+        </div>
+        <div id="signupError" class="hidden text-xs font-semibold text-red-600 bg-red-50 border border-red-100 rounded-xl p-3"></div>
+        <button type="submit" id="signupBtn"
+          class="w-full py-3.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm shadow-md transition active:scale-[0.98]"
+          data-i18n="createAccount">إنشاء حساب جديد</button>
       </form>
     </div>
   </div>
@@ -111,7 +149,6 @@
 
     <!-- HOME VIEW: FAMILY MEMBERS -->
     <main id="homeView" class="p-4 space-y-4 fade-in flex-1">
-      <!-- Global Search -->
       <div class="relative">
         <input id="globalSearch" type="text" oninput="renderHome()"
           class="w-full ps-10 pe-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-brand-600 outline-none text-sm shadow-sm"
@@ -119,10 +156,8 @@
         <svg class="w-4 h-4 text-slate-400 absolute top-3.5 start-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
       </div>
 
-      <!-- Global Search Results (if searching) -->
       <div id="globalSearchResults" class="hidden space-y-2"></div>
 
-      <!-- Family Header -->
       <div class="flex items-center justify-between pt-1">
         <h2 class="text-sm font-extrabold text-slate-700" data-i18n="familyMembers">أفراد العيلة</h2>
         <button onclick="openMemberModal()" class="px-3 py-1.5 rounded-xl bg-brand-700 text-white text-xs font-bold shadow-sm hover:bg-brand-800 transition flex items-center gap-1">
@@ -130,23 +165,19 @@
         </button>
       </div>
 
-      <!-- Members List -->
       <div id="membersList" class="space-y-3"></div>
     </main>
 
     <!-- MEMBER PROFILE VIEW -->
     <main id="memberView" class="hidden p-4 space-y-4 fade-in flex-1">
-      <!-- Member Summary Card -->
       <div id="memberSummaryCard" class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm space-y-3"></div>
 
-      <!-- Tabs -->
       <div class="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-2xl">
         <button onclick="switchTab('records')" id="tab-records" class="py-2 rounded-xl text-xs font-bold transition bg-white text-brand-700 shadow-sm" data-i18n="tabRecords">السجل الطبي</button>
         <button onclick="switchTab('meds')" id="tab-meds" class="py-2 rounded-xl text-xs font-bold transition text-slate-600" data-i18n="tabMeds">الأدوية الحالية</button>
         <button onclick="switchTab('vitals')" id="tab-vitals" class="py-2 rounded-xl text-xs font-bold transition text-slate-600" data-i18n="tabVitals">المؤشرات</button>
       </div>
 
-      <!-- TAB 1: RECORDS -->
       <div id="panel-records" class="space-y-3">
         <div class="flex gap-2">
           <input id="recordSearch" type="text" oninput="renderRecords()"
@@ -157,7 +188,6 @@
         <div id="recordsList" class="space-y-3"></div>
       </div>
 
-      <!-- TAB 2: MEDS -->
       <div id="panel-meds" class="hidden space-y-3">
         <div class="flex justify-between items-center">
           <span class="text-xs font-bold text-slate-500" data-i18n="activeMedsHint">الأدوية المستمرة حالياً</span>
@@ -166,7 +196,6 @@
         <div id="medsList" class="space-y-2.5"></div>
       </div>
 
-      <!-- TAB 3: VITALS -->
       <div id="panel-vitals" class="hidden space-y-3">
         <div class="flex justify-between items-center">
           <span class="text-xs font-bold text-slate-500" data-i18n="vitalsHint">أرقام التحاليل المهمة</span>
@@ -176,7 +205,7 @@
       </div>
     </main>
 
-    <!-- FLOATING ADD RECORD BUTTON (visible in member view) -->
+    <!-- FLOATING ADD RECORD BUTTON -->
     <button id="fabAddRecord" onclick="openRecordModal()"
       class="hidden fixed bottom-6 end-5 z-30 w-14 h-14 rounded-2xl bg-brand-700 hover:bg-brand-800 text-white shadow-xl flex items-center justify-center transition active:scale-95">
       <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
@@ -358,10 +387,13 @@
   <!-- FIREBASE & APP LOGIC -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      updateProfile, signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
       initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-      collection, doc, addDoc, setDoc, updateDoc, deleteDoc, getDoc, onSnapshot, query, where, orderBy
+      collection, doc, addDoc, setDoc, updateDoc, deleteDoc, getDoc, onSnapshot
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -380,7 +412,6 @@
       localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
     });
 
-    // STATE
     let lang = localStorage.getItem('mv_lang') || 'ar';
     let members = [], records = [], meds = [], vitals = [];
     let currentMemberId = null;
@@ -392,8 +423,10 @@
 
     const dict = {
       ar: {
-        appTitle: 'ملفي الطبي', authSubtitle: 'سجّل الدخول للوصول إلى أرشيف العيلة الطبي',
-        email: 'البريد الإلكتروني', password: 'كلمة المرور', signIn: 'تسجيل الدخول',
+        appTitle: 'ملفي الطبي', authSubtitle: 'أرشيف الروشتات والتحاليل والملف الطبي للعيلة',
+        usernameOrEmail: 'اسم المستخدم أو البريد الإلكتروني', chooseUsername: 'اختر اسم مستخدم (بالإنجليزي) أو إيميل',
+        fullName: 'الاسم', password: 'كلمة المرور', confirmPassword: 'تأكيد كلمة المرور',
+        signIn: 'تسجيل الدخول', createAccount: 'إنشاء حساب جديد',
         online: 'متصل', offline: 'أوفلاين (محفوظ محلياً)',
         globalSearchPh: 'ابحث باسم فرد، دواء، دكتور، أو تخصص...',
         familyMembers: 'أفراد العيلة', addMember: 'إضافة فرد', editMember: 'تعديل بيانات الفرد',
@@ -417,8 +450,10 @@
         confirmDelete: 'هل أنت متأكد من الحذف؟', yrs: 'سنة', latestVisits: 'آخر الزيارات'
       },
       en: {
-        appTitle: 'MediVault', authSubtitle: 'Sign in to access your family medical archive',
-        email: 'Email Address', password: 'Password', signIn: 'Sign In',
+        appTitle: 'MediVault', authSubtitle: 'Family medical records & prescriptions archive',
+        usernameOrEmail: 'Username or Email', chooseUsername: 'Choose a Username or Email',
+        fullName: 'Full Name', password: 'Password', confirmPassword: 'Confirm Password',
+        signIn: 'Sign In', createAccount: 'Create Account',
         online: 'Online', offline: 'Offline (Cached)',
         globalSearchPh: 'Search member, medication, doctor, specialty...',
         familyMembers: 'Family Members', addMember: 'Add Member', editMember: 'Edit Member',
@@ -445,6 +480,26 @@
 
     const t = (k) => dict[lang][k] || k;
 
+    function normalizeAuthIdentifier(raw) {
+      const val = raw.trim().toLowerCase().replace(/\s+/g, '');
+      if (val.includes('@')) return val;
+      return `${val}@medivault.app`;
+    }
+
+    window.setAuthMode = (mode) => {
+      const isLogin = mode === 'login';
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('signupForm').classList.toggle('hidden', isLogin);
+      document.getElementById('authTabLogin').className = isLogin
+        ? 'py-2.5 rounded-xl text-xs font-bold transition bg-white text-brand-700 shadow-sm'
+        : 'py-2.5 rounded-xl text-xs font-bold transition text-slate-500';
+      document.getElementById('authTabSignup').className = !isLogin
+        ? 'py-2.5 rounded-xl text-xs font-bold transition bg-white text-brand-700 shadow-sm'
+        : 'py-2.5 rounded-xl text-xs font-bold transition text-slate-500';
+      document.getElementById('loginError').classList.add('hidden');
+      document.getElementById('signupError').classList.add('hidden');
+    };
+
     function applyLang() {
       document.documentElement.lang = lang;
       document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -470,17 +525,65 @@
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
 
-    // AUTH
+    // LOGIN
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const errEl = document.getElementById('authError');
+      const errEl = document.getElementById('loginError');
       const btn = document.getElementById('loginBtn');
       errEl.classList.add('hidden');
       btn.disabled = true;
       try {
-        await signInWithEmailAndPassword(auth, document.getElementById('loginEmail').value.trim(), document.getElementById('loginPassword').value);
+        const email = normalizeAuthIdentifier(document.getElementById('loginEmail').value);
+        await signInWithEmailAndPassword(auth, email, document.getElementById('loginPassword').value);
       } catch (err) {
-        errEl.textContent = lang === 'ar' ? 'بيانات الدخول غير صحيحة. تأكد من الإيميل وكلمة المرور.' : 'Invalid email or password.';
+        errEl.textContent = lang === 'ar' ? 'بيانات الدخول غير صحيحة. تأكد من اسم المستخدم وكلمة المرور.' : 'Invalid username/email or password.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // SIGN UP
+    document.getElementById('signupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('signupError');
+      const btn = document.getElementById('signupBtn');
+      errEl.classList.add('hidden');
+
+      const name = document.getElementById('signupName').value.trim();
+      const rawUser = document.getElementById('signupUsername').value.trim();
+      const pass = document.getElementById('signupPassword').value;
+      const confirmPass = document.getElementById('signupConfirm').value;
+
+      if (pass !== confirmPass) {
+        errEl.textContent = lang === 'ar' ? 'كلمتا المرور غير متطابقتين.' : 'Passwords do not match.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (pass.length < 6) {
+        errEl.textContent = lang === 'ar' ? 'كلمة المرور يجب أن تكون 6 حروف أو أرقام على الأقل.' : 'Password must be at least 6 characters.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!rawUser.includes('@') && !/^[a-zA-Z0-9._-]+$/.test(rawUser)) {
+        errEl.textContent = lang === 'ar' ? 'اسم المستخدم يجب أن يكون بحروف إنجليزية وأرقام فقط (بدون مسافات).' : 'Username must contain English letters and numbers only.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      btn.disabled = true;
+      try {
+        const email = normalizeAuthIdentifier(rawUser);
+        const cred = await createUserWithEmailAndPassword(auth, email, pass);
+        if (name) await updateProfile(cred.user, { displayName: name });
+      } catch (err) {
+        if (err.code === 'auth/email-already-in-use') {
+          errEl.textContent = lang === 'ar' ? 'اسم المستخدم أو الإيميل ده مستخدم بالفعل. جرب اسم تاني أو سجّل دخول.' : 'This username/email is already registered.';
+        } else if (err.code === 'auth/invalid-email') {
+          errEl.textContent = lang === 'ar' ? 'صيغة اسم المستخدم أو الإيميل غير صحيحة.' : 'Invalid username or email format.';
+        } else {
+          errEl.textContent = lang === 'ar' ? 'حدث خطأ أثناء إنشاء الحساب. حاول مرة أخرى.' : 'Could not create account. Please try again.';
+        }
         errEl.classList.remove('hidden');
       } finally {
         btn.disabled = false;
@@ -530,7 +633,6 @@
       return age >= 0 ? `${age} ${t('yrs')}` : '';
     }
 
-    // HOME VIEW
     window.renderHome = () => {
       const q = (document.getElementById('globalSearch').value || '').trim().toLowerCase();
       const resEl = document.getElementById('globalSearchResults');
@@ -639,7 +741,6 @@
       });
     };
 
-    // RECORDS
     window.renderRecords = () => {
       const filtersEl = document.getElementById('recordFilters');
       const types = [['all', t('all')], ['prescription', t('typePrescription')], ['lab', t('typeLab')], ['scan', t('typeScan')]];
@@ -681,7 +782,6 @@
 
     window.setFilter = (f) => { recordFilter = f; renderRecords(); };
 
-    // MEDS
     function renderMeds() {
       const list = meds.filter(x => x.memberId === currentMemberId);
       const el = document.getElementById('medsList');
@@ -700,7 +800,6 @@
       `).join('');
     }
 
-    // VITALS
     function renderVitals() {
       const list = vitals.filter(x => x.memberId === currentMemberId);
       const el = document.getElementById('vitalsList');
@@ -719,7 +818,6 @@
       `).join('');
     }
 
-    // MODALS & CRUD
     window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
 
     window.openMemberModal = (id = null) => {
@@ -760,7 +858,6 @@
       goHome();
     };
 
-    // IMAGE COMPRESSION
     window.handleFileSelect = (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -840,7 +937,6 @@
       try { await deleteDoc(doc(db, 'attachments', id)); } catch {}
     };
 
-    // MEDS CRUD
     window.openMedModal = () => { document.getElementById('medForm').reset(); document.getElementById('medModal').classList.remove('hidden'); };
     document.getElementById('medForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -853,7 +949,6 @@
     window.toggleMed = (id, active) => updateDoc(doc(db, 'medications', id), { active });
     window.deleteMed = (id) => { if (confirm(t('confirmDelete'))) deleteDoc(doc(db, 'medications', id)); };
 
-    // VITALS CRUD
     window.openVitalModal = () => {
       document.getElementById('vitalForm').reset();
       document.getElementById('vDate').value = new Date().toISOString().split('T')[0];
@@ -869,7 +964,6 @@
     });
     window.deleteVital = (id) => { if (confirm(t('confirmDelete'))) deleteDoc(doc(db, 'vitals', id)); };
 
-    // DOCTOR VIEW
     window.openDoctorView = () => {
       const m = members.find(x => x.id === currentMemberId);
       const activeMeds = meds.filter(x => x.memberId === currentMemberId && x.active);
@@ -893,7 +987,6 @@
       document.getElementById('doctorModal').classList.remove('hidden');
     };
 
-    // IMAGE VIEWER
     window.viewAttachment = async (recId) => {
       const snap = await getDoc(doc(db, 'attachments', recId));
       if (!snap.exists()) return;
