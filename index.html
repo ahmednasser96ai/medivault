@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ملفي الطبي | MediVault</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0F766E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="./icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#F0FDFA', 100: '#CCFBF1', 500: '#14B8A6', 600: '#0D9488', 700: '#0F766E', 800: '#115E59' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Cairo', sans-serif; background: #F8FAFC; color: #0F172A; -webkit-tap-highlight-color: transparent; }
+    html[dir="ltr"] body { font-family: 'Inter', sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .modal-backdrop { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="min-h-screen pb-24">
+
+  <!-- LOADING OVERLAY -->
+  <div id="loadingScreen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-50">
+    <div class="w-16 h-16 rounded-2xl bg-brand-700 text-white flex items-center justify-center shadow-lg mb-4 animate-pulse">
+      <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+    </div>
+    <p class="text-slate-600 font-semibold text-sm" id="loadingText">جاري التحميل...</p>
+  </div>
+
+  <!-- AUTH SCREEN -->
+  <div id="authScreen" class="hidden min-h-screen flex flex-col justify-center px-5 py-10 max-w-md mx-auto">
+    <div class="flex justify-end mb-6">
+      <button onclick="toggleLang()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-sm">
+        <span class="lang-toggle-label">EN</span>
+      </button>
+    </div>
+    <div class="bg-white rounded-3xl p-7 shadow-sm border border-slate-100">
+      <div class="w-14 h-14 rounded-2xl bg-brand-700 text-white flex items-center justify-center mb-5 shadow-md">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+      </div>
+      <h1 class="text-2xl font-extrabold text-slate-900 mb-1" data-i18n="appTitle">ملفي الطبي</h1>
+      <p class="text-sm text-slate-500 mb-6" data-i18n="authSubtitle">سجّل الدخول للوصول إلى أرشيف العيلة الطبي</p>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5" data-i18n="email">البريد الإلكتروني</label>
+          <input id="loginEmail" type="email" required placeholder="family@medivault.com"
+            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5" data-i18n="password">كلمة المرور</label>
+          <input id="loginPassword" type="password" required placeholder="••••••••"
+            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 outline-none text-sm" />
+        </div>
+        <div id="authError" class="hidden text-xs font-semibold text-red-600 bg-red-50 border border-red-100 rounded-xl p-3"></div>
+        <button type="submit" id="loginBtn"
+          class="w-full py-3.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm shadow-md transition active:scale-[0.98]"
+          data-i18n="signIn">تسجيل الدخول</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appShell" class="hidden max-w-lg mx-auto min-h-screen flex flex-col">
+
+    <!-- TOP HEADER -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-100 px-4 py-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="backBtn" onclick="goHome()" class="hidden p-2 -mx-1 rounded-xl hover:bg-slate-100 text-slate-700">
+            <svg id="backIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+          <div id="brandBadge" class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          </div>
+          <div class="truncate">
+            <h1 id="headerTitle" class="text-base font-extrabold text-slate-900 truncate" data-i18n="appTitle">ملفي الطبي</h1>
+            <div class="flex items-center gap-1.5">
+              <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span id="statusText" class="text-[11px] font-semibold text-slate-500" data-i18n="online">متصل</span>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="toggleLang()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">
+            <span class="lang-toggle-label">EN</span>
+          </button>
+          <button onclick="logout()" title="Logout" class="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h6a2 2 0 012 2v1"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- HOME VIEW: FAMILY MEMBERS -->
+    <main id="homeView" class="p-4 space-y-4 fade-in flex-1">
+      <!-- Global Search -->
+      <div class="relative">
+        <input id="globalSearch" type="text" oninput="renderHome()"
+          class="w-full ps-10 pe-4 py-3 rounded-2xl bg-white border border-slate-200 focus:border-brand-600 outline-none text-sm shadow-sm"
+          data-i18n-placeholder="globalSearchPh" placeholder="ابحث باسم فرد، دواء، دكتور، أو تخصص..." />
+        <svg class="w-4 h-4 text-slate-400 absolute top-3.5 start-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
+      </div>
+
+      <!-- Global Search Results (if searching) -->
+      <div id="globalSearchResults" class="hidden space-y-2"></div>
+
+      <!-- Family Header -->
+      <div class="flex items-center justify-between pt-1">
+        <h2 class="text-sm font-extrabold text-slate-700" data-i18n="familyMembers">أفراد العيلة</h2>
+        <button onclick="openMemberModal()" class="px-3 py-1.5 rounded-xl bg-brand-700 text-white text-xs font-bold shadow-sm hover:bg-brand-800 transition flex items-center gap-1">
+          <span>+</span> <span data-i18n="addMember">إضافة فرد</span>
+        </button>
+      </div>
+
+      <!-- Members List -->
+      <div id="membersList" class="space-y-3"></div>
+    </main>
+
+    <!-- MEMBER PROFILE VIEW -->
+    <main id="memberView" class="hidden p-4 space-y-4 fade-in flex-1">
+      <!-- Member Summary Card -->
+      <div id="memberSummaryCard" class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm space-y-3"></div>
+
+      <!-- Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-2xl">
+        <button onclick="switchTab('records')" id="tab-records" class="py-2 rounded-xl text-xs font-bold transition bg-white text-brand-700 shadow-sm" data-i18n="tabRecords">السجل الطبي</button>
+        <button onclick="switchTab('meds')" id="tab-meds" class="py-2 rounded-xl text-xs font-bold transition text-slate-600" data-i18n="tabMeds">الأدوية الحالية</button>
+        <button onclick="switchTab('vitals')" id="tab-vitals" class="py-2 rounded-xl text-xs font-bold transition text-slate-600" data-i18n="tabVitals">المؤشرات</button>
+      </div>
+
+      <!-- TAB 1: RECORDS -->
+      <div id="panel-records" class="space-y-3">
+        <div class="flex gap-2">
+          <input id="recordSearch" type="text" oninput="renderRecords()"
+            class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-xs outline-none focus:border-brand-600"
+            data-i18n-placeholder="recordSearchPh" placeholder="ابحث في السجلات (دكتور، تخصص، دواء)..." />
+        </div>
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1" id="recordFilters"></div>
+        <div id="recordsList" class="space-y-3"></div>
+      </div>
+
+      <!-- TAB 2: MEDS -->
+      <div id="panel-meds" class="hidden space-y-3">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-bold text-slate-500" data-i18n="activeMedsHint">الأدوية المستمرة حالياً</span>
+          <button onclick="openMedModal()" class="px-3 py-1.5 rounded-xl bg-brand-700 text-white text-xs font-bold">+ <span data-i18n="addMed">إضافة دواء</span></button>
+        </div>
+        <div id="medsList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- TAB 3: VITALS -->
+      <div id="panel-vitals" class="hidden space-y-3">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-bold text-slate-500" data-i18n="vitalsHint">أرقام التحاليل المهمة</span>
+          <button onclick="openVitalModal()" class="px-3 py-1.5 rounded-xl bg-brand-700 text-white text-xs font-bold">+ <span data-i18n="addVital">تسجيل قراءة</span></button>
+        </div>
+        <div id="vitalsList" class="space-y-2.5"></div>
+      </div>
+    </main>
+
+    <!-- FLOATING ADD RECORD BUTTON (visible in member view) -->
+    <button id="fabAddRecord" onclick="openRecordModal()"
+      class="hidden fixed bottom-6 end-5 z-30 w-14 h-14 rounded-2xl bg-brand-700 hover:bg-brand-800 text-white shadow-xl flex items-center justify-center transition active:scale-95">
+      <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+    </button>
+  </div>
+
+  <!-- MODAL: MEMBER ADD/EDIT -->
+  <div id="memberModal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="memberModalTitle" class="text-base font-extrabold text-slate-900" data-i18n="addMember">إضافة فرد</h3>
+        <button onclick="closeModal('memberModal')" class="p-1.5 rounded-xl bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form id="memberForm" class="space-y-3">
+        <input type="hidden" id="mId" />
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="name">الاسم *</label>
+          <input id="mName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-brand-600" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="birthDate">تاريخ الميلاد</label>
+            <input id="mBirth" type="date" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-brand-600" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="bloodType">فصيلة الدم</label>
+            <select id="mBlood" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none bg-white">
+              <option value="">--</option>
+              <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+              <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-red-600 mb-1" data-i18n="allergies">حساسية الأدوية (إن وجدت)</label>
+          <input id="mAllergies" class="w-full px-3.5 py-2.5 rounded-xl border border-red-200 bg-red-50/30 text-sm outline-none focus:border-red-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="chronic">الأمراض المزمنة</label>
+          <input id="mChronic" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-brand-600" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-brand-700 text-white font-bold text-sm mt-2" data-i18n="save">حفظ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: RECORD ADD/EDIT -->
+  <div id="recordModal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[92vh] overflow-y-auto fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="recordModalTitle" class="text-base font-extrabold text-slate-900" data-i18n="addRecord">إضافة سجل طبي</h3>
+        <button onclick="closeModal('recordModal')" class="p-1.5 rounded-xl bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form id="recordForm" class="space-y-3">
+        <input type="hidden" id="rId" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="recordType">النوع *</label>
+            <select id="rType" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white outline-none">
+              <option value="prescription" data-i18n="typePrescription">روشتة</option>
+              <option value="lab" data-i18n="typeLab">تحليل</option>
+              <option value="scan" data-i18n="typeScan">أشعة</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="date">التاريخ *</label>
+            <input id="rDate" type="date" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="specialty">التخصص *</label>
+            <input id="rSpecialty" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="doctor">الدكتور / المعمل</label>
+            <input id="rDoctor" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="diagnosis">التشخيص / الشكوى</label>
+          <input id="rDiagnosis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="notes">ملاحظاتك الخاصة</label>
+          <textarea id="rNotes" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm outline-none"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="attachment">صورة الروشتة / التحليل (تُضغط تلقائياً)</label>
+          <input id="rFile" type="file" accept="image/*" onchange="handleFileSelect(event)"
+            class="w-full text-xs text-slate-600 file:me-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-brand-50 file:text-brand-700" />
+          <div id="rPreviewWrap" class="hidden mt-2 relative">
+            <img id="rPreview" class="w-full max-h-44 object-contain rounded-xl border border-slate-200 bg-slate-50" />
+            <span id="rSizeBadge" class="absolute bottom-2 end-2 px-2 py-0.5 rounded-lg bg-slate-900/75 text-white text-[10px] font-bold"></span>
+          </div>
+        </div>
+        <button type="submit" id="saveRecordBtn" class="w-full py-3 rounded-xl bg-brand-700 text-white font-bold text-sm mt-2" data-i18n="save">حفظ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: MEDICATION -->
+  <div id="medModal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-extrabold text-slate-900" data-i18n="addMed">إضافة دواء</h3>
+        <button onclick="closeModal('medModal')" class="p-1.5 rounded-xl bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form id="medForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="medName">اسم الدواء *</label>
+          <input id="medName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="medDosage">الجرعة (مثلاً: قرص بعد الفطار)</label>
+          <input id="medDosage" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-brand-700 text-white font-bold text-sm" data-i18n="save">حفظ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: VITAL -->
+  <div id="vitalModal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-extrabold text-slate-900" data-i18n="addVital">تسجيل قراءة تحليل</h3>
+        <button onclick="closeModal('vitalModal')" class="p-1.5 rounded-xl bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form id="vitalForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="vitalName">المؤشر (مثلاً: السكر التراكمي، ضغط الدم، فيتامين د) *</label>
+          <input id="vName" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="vitalValue">القيمة *</label>
+            <input id="vValue" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1" data-i18n="date">التاريخ *</label>
+            <input id="vDate" type="date" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none" />
+          </div>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-brand-700 text-white font-bold text-sm" data-i18n="save">حفظ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DOCTOR VIEW -->
+  <div id="doctorModal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-5 max-h-[88vh] overflow-y-auto fade-in border-2 border-brand-600">
+      <div class="flex items-center justify-between mb-3 pb-3 border-b border-slate-100">
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-lg bg-brand-700 text-white text-xs font-extrabold" data-i18n="doctorView">عرض للطبيب</span>
+        </div>
+        <button onclick="closeModal('doctorModal')" class="p-1.5 rounded-xl bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <div id="doctorViewContent" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: IMAGE VIEWER -->
+  <div id="imageModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex flex-col">
+    <div class="flex items-center justify-between p-4 text-white">
+      <div class="flex items-center gap-2">
+        <button onclick="zoomImg(0.25)" class="px-3 py-1.5 rounded-xl bg-white/15 text-xs font-bold">+</button>
+        <button onclick="zoomImg(-0.25)" class="px-3 py-1.5 rounded-xl bg-white/15 text-xs font-bold">-</button>
+        <button onclick="rotateImg()" class="px-3 py-1.5 rounded-xl bg-white/15 text-xs font-bold">↻ 90°</button>
+        <button onclick="resetImg()" class="px-3 py-1.5 rounded-xl bg-white/15 text-xs font-bold">100%</button>
+      </div>
+      <button onclick="closeModal('imageModal')" class="px-3 py-1.5 rounded-xl bg-red-600 text-xs font-bold">✕</button>
+    </div>
+    <div class="flex-1 overflow-auto flex items-center justify-center p-4">
+      <img id="viewerImg" class="max-w-full max-h-full transition-transform duration-150" />
+    </div>
+  </div>
+
+  <!-- FIREBASE & APP LOGIC -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+      collection, doc, addDoc, setDoc, updateDoc, deleteDoc, getDoc, onSnapshot, query, where, orderBy
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDJBbw99CBzsR4tLYDKJWQVPXZoJoAYeX8",
+      authDomain: "medivalut-family.firebaseapp.com",
+      projectId: "medivalut-family",
+      storageBucket: "medivalut-family.firebasestorage.app",
+      messagingSenderId: "170444924478",
+      appId: "1:170444924478:web:c9b5665d9e40497f36d36f",
+      measurementId: "G-NC4GTL40B9"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+    });
+
+    // STATE
+    let lang = localStorage.getItem('mv_lang') || 'ar';
+    let members = [], records = [], meds = [], vitals = [];
+    let currentMemberId = null;
+    let currentTab = 'records';
+    let recordFilter = 'all';
+    let pendingCompressedImage = null;
+    let imgScale = 1, imgRot = 0;
+    let unsubs = [];
+
+    const dict = {
+      ar: {
+        appTitle: 'ملفي الطبي', authSubtitle: 'سجّل الدخول للوصول إلى أرشيف العيلة الطبي',
+        email: 'البريد الإلكتروني', password: 'كلمة المرور', signIn: 'تسجيل الدخول',
+        online: 'متصل', offline: 'أوفلاين (محفوظ محلياً)',
+        globalSearchPh: 'ابحث باسم فرد، دواء، دكتور، أو تخصص...',
+        familyMembers: 'أفراد العيلة', addMember: 'إضافة فرد', editMember: 'تعديل بيانات الفرد',
+        name: 'الاسم *', birthDate: 'تاريخ الميلاد', bloodType: 'فصيلة الدم',
+        allergies: 'حساسية الأدوية (إن وجدت)', chronic: 'الأمراض المزمنة', save: 'حفظ',
+        tabRecords: 'السجل الطبي', tabMeds: 'الأدوية الحالية', tabVitals: 'المؤشرات',
+        recordSearchPh: 'ابحث في السجلات (دكتور، تخصص، دواء)...',
+        activeMedsHint: 'الأدوية المستمرة حالياً', addMed: 'إضافة دواء',
+        vitalsHint: 'أرقام التحاليل المهمة', addVital: 'تسجيل قراءة',
+        addRecord: 'إضافة سجل طبي', editRecord: 'تعديل سجل طبي',
+        recordType: 'النوع *', typePrescription: 'روشتة', typeLab: 'تحليل', typeScan: 'أشعة',
+        all: 'الكل', date: 'التاريخ *', specialty: 'التخصص *', doctor: 'الدكتور / المعمل',
+        diagnosis: 'التشخيص / الشكوى', notes: 'ملاحظاتك الخاصة',
+        attachment: 'صورة الروشتة / التحليل (تُضغط تلقائياً)',
+        medName: 'اسم الدواء *', medDosage: 'الجرعة',
+        vitalName: 'المؤشر *', vitalValue: 'القيمة *',
+        doctorView: 'عرض للطبيب', viewImage: 'عرض المرفق', share: 'مشاركة',
+        noMembers: 'لا يوجد أفراد بعد. اضغط "إضافة فرد" للبدء.',
+        noRecords: 'لا توجد سجلات طبية بعد.', noMeds: 'لا توجد أدوية مسجلة.', noVitals: 'لا توجد قراءات مسجلة.',
+        allergyLabel: 'حساسية:', chronicLabel: 'مزمن:', active: 'مستمر', stopped: 'متوقف',
+        confirmDelete: 'هل أنت متأكد من الحذف؟', yrs: 'سنة', latestVisits: 'آخر الزيارات'
+      },
+      en: {
+        appTitle: 'MediVault', authSubtitle: 'Sign in to access your family medical archive',
+        email: 'Email Address', password: 'Password', signIn: 'Sign In',
+        online: 'Online', offline: 'Offline (Cached)',
+        globalSearchPh: 'Search member, medication, doctor, specialty...',
+        familyMembers: 'Family Members', addMember: 'Add Member', editMember: 'Edit Member',
+        name: 'Full Name *', birthDate: 'Date of Birth', bloodType: 'Blood Type',
+        allergies: 'Drug Allergies (if any)', chronic: 'Chronic Conditions', save: 'Save',
+        tabRecords: 'Records', tabMeds: 'Medications', tabVitals: 'Vitals',
+        recordSearchPh: 'Search records (doctor, specialty, notes)...',
+        activeMedsHint: 'Currently active medications', addMed: 'Add Medication',
+        vitalsHint: 'Key lab results & vitals', addVital: 'Add Reading',
+        addRecord: 'Add Medical Record', editRecord: 'Edit Medical Record',
+        recordType: 'Type *', typePrescription: 'Prescription', typeLab: 'Lab Test', typeScan: 'Scan / X-Ray',
+        all: 'All', date: 'Date *', specialty: 'Specialty *', doctor: 'Doctor / Lab',
+        diagnosis: 'Diagnosis / Complaint', notes: 'Personal Notes',
+        attachment: 'Photo Attachment (Auto-compressed)',
+        medName: 'Medication Name *', medDosage: 'Dosage',
+        vitalName: 'Metric Name *', vitalValue: 'Value *',
+        doctorView: 'Doctor View', viewImage: 'View Photo', share: 'Share',
+        noMembers: 'No family members yet. Tap "Add Member" to start.',
+        noRecords: 'No medical records yet.', noMeds: 'No medications listed.', noVitals: 'No readings recorded.',
+        allergyLabel: 'Allergy:', chronicLabel: 'Chronic:', active: 'Active', stopped: 'Stopped',
+        confirmDelete: 'Are you sure you want to delete this?', yrs: 'yrs', latestVisits: 'Recent Visits'
+      }
+    };
+
+    const t = (k) => dict[lang][k] || k;
+
+    function applyLang() {
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+      document.querySelectorAll('.lang-toggle-label').forEach(el => el.textContent = lang === 'ar' ? 'EN' : 'عربي');
+      document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => el.placeholder = t(el.dataset.i18nPlaceholder));
+      document.getElementById('backIcon').style.transform = lang === 'ar' ? 'rotate(0deg)' : 'rotate(180deg)';
+      updateOnlineStatus();
+      if (currentMemberId) renderMemberView(); else renderHome();
+    }
+
+    window.toggleLang = () => {
+      lang = lang === 'ar' ? 'en' : 'ar';
+      localStorage.setItem('mv_lang', lang);
+      applyLang();
+    };
+
+    function updateOnlineStatus() {
+      const online = navigator.onLine;
+      document.getElementById('statusDot').className = `w-2 h-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-amber-500'}`;
+      document.getElementById('statusText').textContent = online ? t('online') : t('offline');
+    }
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+
+    // AUTH
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('authError');
+      const btn = document.getElementById('loginBtn');
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+      try {
+        await signInWithEmailAndPassword(auth, document.getElementById('loginEmail').value.trim(), document.getElementById('loginPassword').value);
+      } catch (err) {
+        errEl.textContent = lang === 'ar' ? 'بيانات الدخول غير صحيحة. تأكد من الإيميل وكلمة المرور.' : 'Invalid email or password.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    window.logout = () => signOut(auth);
+
+    onAuthStateChanged(auth, (user) => {
+      document.getElementById('loadingScreen').classList.add('hidden');
+      unsubs.forEach(u => u()); unsubs = [];
+      if (user) {
+        document.getElementById('authScreen').classList.add('hidden');
+        document.getElementById('appShell').classList.remove('hidden');
+        startListeners();
+      } else {
+        document.getElementById('appShell').classList.add('hidden');
+        document.getElementById('authScreen').classList.remove('hidden');
+      }
+      applyLang();
+    });
+
+    function startListeners() {
+      unsubs.push(onSnapshot(collection(db, 'members'), snap => {
+        members = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderHome();
+        if (currentMemberId) renderMemberView();
+      }));
+      unsubs.push(onSnapshot(collection(db, 'records'), snap => {
+        records = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        if (currentMemberId) renderRecords();
+      }));
+      unsubs.push(onSnapshot(collection(db, 'medications'), snap => {
+        meds = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (currentMemberId) renderMeds();
+      }));
+      unsubs.push(onSnapshot(collection(db, 'vitals'), snap => {
+        vitals = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        if (currentMemberId) renderVitals();
+      }));
+    }
+
+    function calcAge(birth) {
+      if (!birth) return '';
+      const diff = Date.now() - new Date(birth).getTime();
+      const age = Math.floor(diff / 31557600000);
+      return age >= 0 ? `${age} ${t('yrs')}` : '';
+    }
+
+    // HOME VIEW
+    window.renderHome = () => {
+      const q = (document.getElementById('globalSearch').value || '').trim().toLowerCase();
+      const resEl = document.getElementById('globalSearchResults');
+      if (q) {
+        const matchedRecs = records.filter(r =>
+          (r.doctor || '').toLowerCase().includes(q) ||
+          (r.specialty || '').toLowerCase().includes(q) ||
+          (r.diagnosis || '').toLowerCase().includes(q) ||
+          (r.notes || '').toLowerCase().includes(q)
+        ).slice(0, 5);
+        if (matchedRecs.length) {
+          resEl.classList.remove('hidden');
+          resEl.innerHTML = matchedRecs.map(r => {
+            const m = members.find(x => x.id === r.memberId);
+            return `<div onclick="openMember('${r.memberId}')" class="p-3 bg-brand-50 border border-brand-100 rounded-xl cursor-pointer">
+              <div class="flex justify-between text-xs font-bold text-brand-800"><span>${m ? m.name : ''} • ${r.specialty}</span><span>${r.date || ''}</span></div>
+              <div class="text-xs text-slate-600 truncate mt-0.5">${r.doctor || ''} ${r.diagnosis ? '- ' + r.diagnosis : ''}</div>
+            </div>`;
+          }).join('');
+        } else { resEl.classList.add('hidden'); }
+      } else { resEl.classList.add('hidden'); }
+
+      const list = document.getElementById('membersList');
+      const filtered = members.filter(m => !q || (m.name || '').toLowerCase().includes(q));
+      if (!filtered.length) {
+        list.innerHTML = `<div class="text-center py-12 text-slate-400 text-sm">${t('noMembers')}</div>`;
+        return;
+      }
+      list.innerHTML = filtered.map(m => {
+        const age = calcAge(m.birthDate);
+        const recCount = records.filter(r => r.memberId === m.id).length;
+        return `<div onclick="openMember('${m.id}')" class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm active:scale-[0.99] transition cursor-pointer">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-brand-50 text-brand-700 font-extrabold text-base flex items-center justify-center shrink-0">
+                ${(m.name || '?')[0].toUpperCase()}
+              </div>
+              <div>
+                <h3 class="font-extrabold text-slate-900 text-sm">${m.name}</h3>
+                <p class="text-xs text-slate-500">${[age, `${recCount} ${t('tabRecords')}`].filter(Boolean).join(' • ')}</p>
+              </div>
+            </div>
+            ${m.bloodType ? `<span class="px-2.5 py-1 rounded-xl bg-red-50 text-red-700 font-extrabold text-xs">${m.bloodType}</span>` : ''}
+          </div>
+          ${m.allergies ? `<div class="mt-3 px-3 py-1.5 rounded-xl bg-red-50 border border-red-100 text-red-700 text-xs font-bold">⚠️ ${t('allergyLabel')} ${m.allergies}</div>` : ''}
+          ${m.chronic ? `<div class="mt-1.5 text-xs text-slate-500 font-semibold">${t('chronicLabel')} ${m.chronic}</div>` : ''}
+        </div>`;
+      }).join('');
+    };
+
+    window.openMember = (id) => {
+      currentMemberId = id;
+      document.getElementById('homeView').classList.add('hidden');
+      document.getElementById('memberView').classList.remove('hidden');
+      document.getElementById('backBtn').classList.remove('hidden');
+      document.getElementById('brandBadge').classList.add('hidden');
+      document.getElementById('fabAddRecord').classList.remove('hidden');
+      renderMemberView();
+    };
+
+    window.goHome = () => {
+      currentMemberId = null;
+      document.getElementById('memberView').classList.add('hidden');
+      document.getElementById('homeView').classList.remove('hidden');
+      document.getElementById('backBtn').classList.add('hidden');
+      document.getElementById('brandBadge').classList.remove('hidden');
+      document.getElementById('fabAddRecord').classList.add('hidden');
+      document.getElementById('headerTitle').textContent = t('appTitle');
+      renderHome();
+    };
+
+    function renderMemberView() {
+      const m = members.find(x => x.id === currentMemberId);
+      if (!m) return goHome();
+      document.getElementById('headerTitle').textContent = m.name;
+      const age = calcAge(m.birthDate);
+      document.getElementById('memberSummaryCard').innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-extrabold text-slate-900">${m.name}</h2>
+              ${m.bloodType ? `<span class="px-2 py-0.5 rounded-lg bg-red-50 text-red-700 text-xs font-extrabold">${m.bloodType}</span>` : ''}
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">${age || ''}</p>
+          </div>
+          <div class="flex gap-1.5">
+            <button onclick="openDoctorView()" class="px-2.5 py-1.5 rounded-xl bg-brand-700 text-white text-xs font-bold shadow-sm">🩺 ${t('doctorView')}</button>
+            <button onclick="openMemberModal('${m.id}')" class="p-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs">✏️</button>
+            <button onclick="deleteMember('${m.id}')" class="p-1.5 rounded-xl bg-red-50 text-red-600 text-xs">🗑️</button>
+          </div>
+        </div>
+        ${m.allergies ? `<div class="px-3 py-2 rounded-xl bg-red-50 border border-red-100 text-red-700 text-xs font-bold">⚠️ ${t('allergyLabel')} ${m.allergies}</div>` : ''}
+        ${m.chronic ? `<div class="text-xs text-slate-600"><span class="font-bold">${t('chronicLabel')}</span> ${m.chronic}</div>` : ''}
+      `;
+      renderRecords(); renderMeds(); renderVitals();
+    }
+
+    window.switchTab = (tab) => {
+      currentTab = tab;
+      ['records', 'meds', 'vitals'].forEach(k => {
+        document.getElementById(`panel-${k}`).classList.toggle('hidden', k !== tab);
+        const btn = document.getElementById(`tab-${k}`);
+        btn.className = k === tab
+          ? 'py-2 rounded-xl text-xs font-bold transition bg-white text-brand-700 shadow-sm'
+          : 'py-2 rounded-xl text-xs font-bold transition text-slate-600';
+      });
+    };
+
+    // RECORDS
+    window.renderRecords = () => {
+      const filtersEl = document.getElementById('recordFilters');
+      const types = [['all', t('all')], ['prescription', t('typePrescription')], ['lab', t('typeLab')], ['scan', t('typeScan')]];
+      filtersEl.innerHTML = types.map(([k, lbl]) => `
+        <button onclick="setFilter('${k}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${recordFilter === k ? 'bg-brand-700 text-white' : 'bg-white border border-slate-200 text-slate-600'}">${lbl}</button>
+      `).join('');
+
+      const q = (document.getElementById('recordSearch').value || '').trim().toLowerCase();
+      const list = records.filter(r => r.memberId === currentMemberId)
+        .filter(r => recordFilter === 'all' || r.type === recordFilter)
+        .filter(r => !q || (r.specialty || '').toLowerCase().includes(q) || (r.doctor || '').toLowerCase().includes(q) || (r.diagnosis || '').toLowerCase().includes(q) || (r.notes || '').toLowerCase().includes(q));
+
+      const container = document.getElementById('recordsList');
+      if (!list.length) { container.innerHTML = `<div class="text-center py-10 text-slate-400 text-xs">${t('noRecords')}</div>`; return; }
+
+      const typeBadge = { prescription: ['bg-brand-50 text-brand-700', t('typePrescription')], lab: ['bg-indigo-50 text-indigo-700', t('typeLab')], scan: ['bg-amber-50 text-amber-700', t('typeScan')] };
+      container.innerHTML = list.map(r => {
+        const [cls, lbl] = typeBadge[r.type] || ['bg-slate-100 text-slate-700', r.type];
+        return `<div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${cls}">${lbl}</span>
+            <span class="text-xs font-semibold text-slate-400">${r.date || ''}</span>
+          </div>
+          <div class="font-extrabold text-sm text-slate-900">${r.specialty} ${r.doctor ? `<span class="font-semibold text-slate-500">• ${r.doctor}</span>` : ''}</div>
+          ${r.diagnosis ? `<div class="text-xs text-slate-700 font-semibold">${r.diagnosis}</div>` : ''}
+          ${r.notes ? `<div class="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-xl">${r.notes}</div>` : ''}
+          <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+            <div class="flex gap-2">
+              ${r.hasAttachment ? `<button onclick="viewAttachment('${r.id}')" class="px-3 py-1.5 rounded-xl bg-brand-50 text-brand-700 text-xs font-bold">🖼️ ${t('viewImage')}</button>` : ''}
+            </div>
+            <div class="flex gap-1.5">
+              <button onclick="openRecordModal('${r.id}')" class="p-1.5 rounded-lg bg-slate-100 text-xs">✏️</button>
+              <button onclick="deleteRecord('${r.id}')" class="p-1.5 rounded-lg bg-red-50 text-red-600 text-xs">🗑️</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    };
+
+    window.setFilter = (f) => { recordFilter = f; renderRecords(); };
+
+    // MEDS
+    function renderMeds() {
+      const list = meds.filter(x => x.memberId === currentMemberId);
+      const el = document.getElementById('medsList');
+      if (!list.length) { el.innerHTML = `<div class="text-center py-10 text-slate-400 text-xs">${t('noMeds')}</div>`; return; }
+      el.innerHTML = list.map(m => `
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm flex items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm ${m.active ? 'text-slate-900' : 'text-slate-400 line-through'}">${m.name}</div>
+            ${m.dosage ? `<div class="text-xs text-slate-500">${m.dosage}</div>` : ''}
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="toggleMed('${m.id}', ${!m.active})" class="px-2.5 py-1 rounded-xl text-[11px] font-bold ${m.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${m.active ? t('active') : t('stopped')}</button>
+            <button onclick="deleteMed('${m.id}')" class="p-1.5 rounded-lg bg-red-50 text-red-600 text-xs">🗑️</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // VITALS
+    function renderVitals() {
+      const list = vitals.filter(x => x.memberId === currentMemberId);
+      const el = document.getElementById('vitalsList');
+      if (!list.length) { el.innerHTML = `<div class="text-center py-10 text-slate-400 text-xs">${t('noVitals')}</div>`; return; }
+      el.innerHTML = list.map(v => `
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm flex items-center justify-between">
+          <div>
+            <div class="font-extrabold text-sm text-slate-900">${v.name}</div>
+            <div class="text-xs text-slate-400">${v.date || ''}</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="px-3 py-1 rounded-xl bg-brand-50 text-brand-700 font-extrabold text-sm">${v.value}</span>
+            <button onclick="deleteVital('${v.id}')" class="p-1.5 rounded-lg bg-red-50 text-red-600 text-xs">🗑️</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // MODALS & CRUD
+    window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
+
+    window.openMemberModal = (id = null) => {
+      document.getElementById('memberForm').reset();
+      document.getElementById('mId').value = id || '';
+      document.getElementById('memberModalTitle').textContent = id ? t('editMember') : t('addMember');
+      if (id) {
+        const m = members.find(x => x.id === id);
+        if (m) {
+          document.getElementById('mName').value = m.name || '';
+          document.getElementById('mBirth').value = m.birthDate || '';
+          document.getElementById('mBlood').value = m.bloodType || '';
+          document.getElementById('mAllergies').value = m.allergies || '';
+          document.getElementById('mChronic').value = m.chronic || '';
+        }
+      }
+      document.getElementById('memberModal').classList.remove('hidden');
+    };
+
+    document.getElementById('memberForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('mId').value;
+      const data = {
+        name: document.getElementById('mName').value.trim(),
+        birthDate: document.getElementById('mBirth').value,
+        bloodType: document.getElementById('mBlood').value,
+        allergies: document.getElementById('mAllergies').value.trim(),
+        chronic: document.getElementById('mChronic').value.trim()
+      };
+      if (id) await updateDoc(doc(db, 'members', id), data);
+      else await addDoc(collection(db, 'members'), data);
+      closeModal('memberModal');
+    });
+
+    window.deleteMember = async (id) => {
+      if (!confirm(t('confirmDelete'))) return;
+      await deleteDoc(doc(db, 'members', id));
+      goHome();
+    };
+
+    // IMAGE COMPRESSION
+    window.handleFileSelect = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1400;
+          let w = img.width, h = img.height;
+          if (w > maxW) { h = Math.round(h * (maxW / w)); w = maxW; }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          pendingCompressedImage = canvas.toDataURL('image/jpeg', 0.72);
+          const kb = Math.round((pendingCompressedImage.length * 3) / 4 / 1024);
+          document.getElementById('rPreview').src = pendingCompressedImage;
+          document.getElementById('rSizeBadge').textContent = `${kb} KB`;
+          document.getElementById('rPreviewWrap').classList.remove('hidden');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.openRecordModal = (id = null) => {
+      document.getElementById('recordForm').reset();
+      pendingCompressedImage = null;
+      document.getElementById('rPreviewWrap').classList.add('hidden');
+      document.getElementById('rId').value = id || '';
+      document.getElementById('rDate').value = new Date().toISOString().split('T')[0];
+      document.getElementById('recordModalTitle').textContent = id ? t('editRecord') : t('addRecord');
+      if (id) {
+        const r = records.find(x => x.id === id);
+        if (r) {
+          document.getElementById('rType').value = r.type || 'prescription';
+          document.getElementById('rDate').value = r.date || '';
+          document.getElementById('rSpecialty').value = r.specialty || '';
+          document.getElementById('rDoctor').value = r.doctor || '';
+          document.getElementById('rDiagnosis').value = r.diagnosis || '';
+          document.getElementById('rNotes').value = r.notes || '';
+        }
+      }
+      document.getElementById('recordModal').classList.remove('hidden');
+    };
+
+    document.getElementById('recordForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('saveRecordBtn');
+      btn.disabled = true;
+      try {
+        const id = document.getElementById('rId').value;
+        const existing = id ? records.find(x => x.id === id) : null;
+        const data = {
+          memberId: currentMemberId,
+          type: document.getElementById('rType').value,
+          date: document.getElementById('rDate').value,
+          specialty: document.getElementById('rSpecialty').value.trim(),
+          doctor: document.getElementById('rDoctor').value.trim(),
+          diagnosis: document.getElementById('rDiagnosis').value.trim(),
+          notes: document.getElementById('rNotes').value.trim(),
+          hasAttachment: Boolean(pendingCompressedImage || (existing && existing.hasAttachment))
+        };
+        let recId = id;
+        if (id) await updateDoc(doc(db, 'records', id), data);
+        else { const ref = await addDoc(collection(db, 'records'), data); recId = ref.id; }
+
+        if (pendingCompressedImage) {
+          await setDoc(doc(db, 'attachments', recId), { dataUrl: pendingCompressedImage, memberId: currentMemberId });
+        }
+        closeModal('recordModal');
+      } finally { btn.disabled = false; }
+    });
+
+    window.deleteRecord = async (id) => {
+      if (!confirm(t('confirmDelete'))) return;
+      await deleteDoc(doc(db, 'records', id));
+      try { await deleteDoc(doc(db, 'attachments', id)); } catch {}
+    };
+
+    // MEDS CRUD
+    window.openMedModal = () => { document.getElementById('medForm').reset(); document.getElementById('medModal').classList.remove('hidden'); };
+    document.getElementById('medForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await addDoc(collection(db, 'medications'), {
+        memberId: currentMemberId, name: document.getElementById('medName').value.trim(),
+        dosage: document.getElementById('medDosage').value.trim(), active: true
+      });
+      closeModal('medModal');
+    });
+    window.toggleMed = (id, active) => updateDoc(doc(db, 'medications', id), { active });
+    window.deleteMed = (id) => { if (confirm(t('confirmDelete'))) deleteDoc(doc(db, 'medications', id)); };
+
+    // VITALS CRUD
+    window.openVitalModal = () => {
+      document.getElementById('vitalForm').reset();
+      document.getElementById('vDate').value = new Date().toISOString().split('T')[0];
+      document.getElementById('vitalModal').classList.remove('hidden');
+    };
+    document.getElementById('vitalForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await addDoc(collection(db, 'vitals'), {
+        memberId: currentMemberId, name: document.getElementById('vName').value.trim(),
+        value: document.getElementById('vValue').value.trim(), date: document.getElementById('vDate').value
+      });
+      closeModal('vitalModal');
+    });
+    window.deleteVital = (id) => { if (confirm(t('confirmDelete'))) deleteDoc(doc(db, 'vitals', id)); };
+
+    // DOCTOR VIEW
+    window.openDoctorView = () => {
+      const m = members.find(x => x.id === currentMemberId);
+      const activeMeds = meds.filter(x => x.memberId === currentMemberId && x.active);
+      const latestRecs = records.filter(x => x.memberId === currentMemberId).slice(0, 2);
+      document.getElementById('doctorViewContent').innerHTML = `
+        <div class="flex items-center justify-between">
+          <div><div class="text-lg font-extrabold text-slate-900">${m.name}</div><div class="text-xs text-slate-500">${calcAge(m.birthDate)}</div></div>
+          ${m.bloodType ? `<div class="px-3 py-1.5 rounded-xl bg-red-600 text-white font-extrabold text-sm">${m.bloodType}</div>` : ''}
+        </div>
+        ${m.allergies ? `<div class="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm font-extrabold">⚠️ ${t('allergyLabel')} ${m.allergies}</div>` : ''}
+        ${m.chronic ? `<div class="p-3 rounded-2xl bg-slate-50 text-slate-700 text-xs font-bold">${t('chronicLabel')} ${m.chronic}</div>` : ''}
+        <div>
+          <h4 class="text-xs font-extrabold text-brand-700 mb-2">${t('tabMeds')}</h4>
+          ${activeMeds.length ? activeMeds.map(x => `<div class="text-sm font-bold text-slate-800 py-1 border-b border-slate-100">${x.name} <span class="text-xs font-normal text-slate-500">${x.dosage || ''}</span></div>`).join('') : `<div class="text-xs text-slate-400">${t('noMeds')}</div>`}
+        </div>
+        <div>
+          <h4 class="text-xs font-extrabold text-brand-700 mb-2">${t('latestVisits')}</h4>
+          ${latestRecs.length ? latestRecs.map(r => `<div class="text-xs py-1.5 border-b border-slate-100"><span class="font-bold">${r.date}</span> • ${r.specialty} (${r.diagnosis || r.doctor || ''})</div>`).join('') : `<div class="text-xs text-slate-400">${t('noRecords')}</div>`}
+        </div>
+      `;
+      document.getElementById('doctorModal').classList.remove('hidden');
+    };
+
+    // IMAGE VIEWER
+    window.viewAttachment = async (recId) => {
+      const snap = await getDoc(doc(db, 'attachments', recId));
+      if (!snap.exists()) return;
+      imgScale = 1; imgRot = 0;
+      const img = document.getElementById('viewerImg');
+      img.src = snap.data().dataUrl;
+      img.style.transform = 'scale(1) rotate(0deg)';
+      document.getElementById('imageModal').classList.remove('hidden');
+    };
+    window.zoomImg = (d) => { imgScale = Math.max(0.5, Math.min(4, imgScale + d)); applyImgTransform(); };
+    window.rotateImg = () => { imgRot = (imgRot + 90) % 360; applyImgTransform(); };
+    window.resetImg = () => { imgScale = 1; imgRot = 0; applyImgTransform(); };
+    function applyImgTransform() { document.getElementById('viewerImg').style.transform = `scale(${imgScale}) rotate(${imgRot}deg)`; }
+  </script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
