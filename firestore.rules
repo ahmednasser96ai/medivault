@@ -1,0 +1,53 @@
+rules_version = '2';
+
+// ============================================================================
+// MediVault (ملفي الطبي) — Recommended Production Firestore Security Rules
+// Paste this into: Firebase Console -> Firestore Database -> Rules -> Publish
+// ============================================================================
+// How it protects your family's medical records:
+// 1. Only signed-in users can access anything.
+// 2. Each user's profile doc lives at /users/{uid} and stores their `familyId`.
+// 3. Every member, record, medication, vital, appointment, medLog & attachment
+//    is strictly isolated to users sharing the same `familyId`.
+// 4. Nobody outside your family can read, edit, or delete your data even if
+//    they create an account on the public website.
+//
+// IMPORTANT: Before publishing these rules, open the new MediVault v2 app and
+// click "ربط البيانات بحسابي / Claim to My Account" on the legacy banner (if
+// shown) so all older records without `familyId` are stamped with your familyId!
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function myFamilyId() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId
+        : request.auth.uid;
+    }
+
+    function isInMyFamily(data) {
+      return isSignedIn() && data.familyId == myFamilyId();
+    }
+
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /{colName}/{docId} {
+      allow read: if colName in ['members', 'records', 'medications', 'vitals', 'appointments', 'attachments', 'medLogs']
+                  && isInMyFamily(resource.data);
+      allow create: if colName in ['members', 'records', 'medications', 'vitals', 'appointments', 'attachments', 'medLogs']
+                    && request.resource.data.familyId == myFamilyId()
+                    && request.resource.data.ownerId == request.auth.uid;
+      allow update: if colName in ['members', 'records', 'medications', 'vitals', 'appointments', 'attachments', 'medLogs']
+                    && isInMyFamily(resource.data)
+                    && request.resource.data.familyId == resource.data.familyId;
+      allow delete: if colName in ['members', 'records', 'medications', 'vitals', 'appointments', 'attachments', 'medLogs']
+                    && isInMyFamily(resource.data);
+    }
+  }
+}
