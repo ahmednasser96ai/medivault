@@ -1,8 +1,9 @@
-const CACHE_NAME = 'medivault-v1';
+const CACHE_NAME = 'medivault-v2';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './icon-192.png',
   './icon-512.png'
 ];
 
