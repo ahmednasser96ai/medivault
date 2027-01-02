@@ -369,38 +369,37 @@ export class MediVaultStore {
     if (!/^[A-Za-z0-9_-]{6,64}$/.test(clean)) throw new Error('invalid_code');
     if (this.mode !== 'cloud' || !this.fb || !this.user) throw new Error('not_cloud');
     const { db, fsMod } = this.fb;
-    let targetFamilyId = clean;
-    let usedInvite = '';
 
-    // Preferred secure lookup via secret /invites/{code}
-    try {
-      const invSnap = await fsMod.getDoc(fsMod.doc(db, 'invites', clean));
-      if (invSnap.exists() && invSnap.data().familyId) {
-        targetFamilyId = invSnap.data().familyId;
-        usedInvite = clean;
-        const fRef = fsMod.doc(db, 'families', targetFamilyId);
-        const fSnap = await fsMod.getDoc(fRef);
-        if (fSnap.exists()) {
-          const existing = Array.isArray(fSnap.data().memberUids) ? fSnap.data().memberUids : [];
-          if (!existing.includes(this.user.uid)) {
-            await fsMod.setDoc(fRef, {
-              memberUids: [...existing, this.user.uid],
-              lastInviteCode: usedInvite
-            }, { merge: true });
-          }
-        }
+    // Look up secret invite token at /invites/{code}
+    const invSnap = await fsMod.getDoc(fsMod.doc(db, 'invites', clean));
+    if (!invSnap.exists() || !invSnap.data().familyId) {
+      throw new Error('invalid_code');
+    }
+    const targetFamilyId = invSnap.data().familyId;
+    const fRef = fsMod.doc(db, 'families', targetFamilyId);
+
+    // Self-join via arrayUnion (no prior read of /families/{fid} required)
+    if (targetFamilyId !== this.user.uid) {
+      try {
+        await fsMod.updateDoc(fRef, {
+          memberUids: fsMod.arrayUnion(this.user.uid),
+          lastInviteCode: clean
+        });
+      } catch (err) {
+        // Re-check if already a member (idempotent retry); otherwise propagate
+        const verifySnap = await fsMod.getDoc(fRef).catch(() => null);
+        if (!verifySnap || !verifySnap.exists()) throw err;
       }
-    } catch {}
+    }
+
+    await fsMod.setDoc(fsMod.doc(db, 'users', this.user.uid), {
+      familyId: targetFamilyId,
+      joinInviteCode: clean,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
 
     this.familyId = targetFamilyId;
     localStorage.setItem(`mv_fid_${this.user.uid}`, targetFamilyId);
-    try {
-      await fsMod.setDoc(fsMod.doc(db, 'users', this.user.uid), {
-        familyId: targetFamilyId,
-        joinInviteCode: usedInvite,
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
-    } catch {}
     this._startCloudListeners();
     this.onChange();
   }

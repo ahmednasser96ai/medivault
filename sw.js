@@ -1,4 +1,4 @@
-const CACHE_NAME = 'doctor-house-v5';
+const CACHE_NAME = 'doctor-house-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
