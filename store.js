@@ -3,7 +3,7 @@
 // Preserves full compatibility with `medivalut-family` Firestore schema.
 // ============================================================================
 
-import { uid, todayLocal, getSampleFamilyData } from './utils.js';
+import { uid, todayLocal, addDaysLocal, getSampleFamilyData, sanitizeImportedBackup, generateSecureToken } from './utils.js';
 
 const FIREBASE_VERSION = '10.12.2';
 const FIREBASE_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
@@ -178,6 +178,8 @@ export class MediVaultStore {
   async _resolveFamilySpace(user) {
     const cachedFid = localStorage.getItem(`mv_fid_${user.uid}`);
     this.familyId = cachedFid || user.uid;
+    this.inviteCode = localStorage.getItem(`mv_inv_${user.uid}`) || '';
+    this.familyAdminUid = user.uid;
     try {
       const { db, fsMod } = this.fb;
       const uRef = fsMod.doc(db, 'users', user.uid);
@@ -194,9 +196,32 @@ export class MediVaultStore {
         }, { merge: true });
       }
       localStorage.setItem(`mv_fid_${user.uid}`, this.familyId);
+
+      // Ensure hardened /families/{familyId} & /invites/{inviteCode} exist
+      const fRef = fsMod.doc(db, 'families', this.familyId);
+      const fSnap = await fsMod.getDoc(fRef);
+      if (fSnap.exists()) {
+        const fd = fSnap.data();
+        this.familyAdminUid = fd.adminUid || this.familyId;
+        this.inviteCode = fd.inviteCode || this.inviteCode;
+      } else if (this.familyId === user.uid) {
+        const newCode = generateSecureToken(20);
+        await fsMod.setDoc(fRef, {
+          adminUid: user.uid,
+          memberUids: [user.uid],
+          inviteCode: newCode,
+          createdAt: new Date().toISOString()
+        });
+        await fsMod.setDoc(fsMod.doc(db, 'invites', newCode), {
+          familyId: this.familyId,
+          createdBy: user.uid,
+          createdAt: new Date().toISOString()
+        });
+        this.inviteCode = newCode;
+      }
+      if (this.inviteCode) localStorage.setItem(`mv_inv_${user.uid}`, this.inviteCode);
     } catch (err) {
-      // If users collection isn't permitted by custom rules yet, fall back safely to user.uid
-      console.warn('users doc fallback:', err?.code || err?.message);
+      console.warn('family/users setup fallback:', err?.code || err?.message);
     }
   }
 
@@ -217,11 +242,7 @@ export class MediVaultStore {
         },
         (err) => {
           console.warn(`Listener error on ${colName}:`, err);
-          if (err && err.code === 'permission-denied') {
-            this.syncError = 'permission-denied';
-          } else {
-            this.syncError = err?.code || 'sync-error';
-          }
+          this.syncError = (err && err.code === 'permission-denied') ? 'permission-denied' : (err?.code || 'sync-error');
           this.onChange();
         }
       );
@@ -244,7 +265,6 @@ export class MediVaultStore {
       this.data.appointments = rows.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
     });
 
-    // Listen to today's med logs
     const today = todayLocal();
     const logRef = fsMod.doc(db, 'medLogs', `${fid}_${today}`);
     this.unsubs.push(fsMod.onSnapshot(
@@ -255,11 +275,23 @@ export class MediVaultStore {
           this.onChange();
         }
       },
-      () => { /* optional collection */ }
+      () => {}
     ));
+
+    // Fetch prior 6 days for 7-day adherence view
+    for (let i = 1; i <= 6; i++) {
+      const ds = addDaysLocal(today, -i);
+      fsMod.getDoc(fsMod.doc(db, 'medLogs', `${fid}_${ds}`))
+        .then((snap) => {
+          if (snap.exists()) {
+            this.data.medLogs[ds] = snap.data().checks || {};
+            this.onChange();
+          }
+        })
+        .catch(() => {});
+    }
   }
 
-  // Safely checks if legacy v1 docs (without familyId/ownerId) exist so zero old data is lost
   async _checkLegacyData() {
     if (!this.fb || !this.user) return;
     const { db, fsMod } = this.fb;
@@ -275,7 +307,6 @@ export class MediVaultStore {
         this.legacyCache = null;
       }
     } catch {
-      // Rules already isolate per-family — great! Nothing to claim.
       this.legacyCount = 0;
     }
   }
@@ -301,7 +332,7 @@ export class MediVaultStore {
             total++;
           }
         });
-      } catch { /* collection may not exist or be blocked */ }
+      } catch {}
     }
     await Promise.all(batchOps);
     this.legacyCount = 0;
@@ -310,28 +341,86 @@ export class MediVaultStore {
     return total;
   }
 
+  async regenerateInviteCode() {
+    if (this.mode !== 'cloud' || !this.fb || !this.user) return '';
+    const { db, fsMod } = this.fb;
+    const oldCode = this.inviteCode;
+    const newCode = generateSecureToken(20);
+    await fsMod.setDoc(fsMod.doc(db, 'invites', newCode), {
+      familyId: this.familyId,
+      createdBy: this.user.uid,
+      createdAt: new Date().toISOString()
+    });
+    await fsMod.setDoc(fsMod.doc(db, 'families', this.familyId), {
+      inviteCode: newCode,
+      updatedAt: new Date().toISOString()
+    }, { merge: true });
+    if (oldCode) {
+      try { await fsMod.deleteDoc(fsMod.doc(db, 'invites', oldCode)); } catch {}
+    }
+    this.inviteCode = newCode;
+    localStorage.setItem(`mv_inv_${this.user.uid}`, newCode);
+    this.onChange();
+    return newCode;
+  }
+
   async joinFamilySpace(code) {
     const clean = String(code || '').trim();
     if (!clean) throw new Error('empty_code');
     if (this.mode !== 'cloud' || !this.fb || !this.user) throw new Error('not_cloud');
-    this.familyId = clean;
-    localStorage.setItem(`mv_fid_${this.user.uid}`, clean);
+    const { db, fsMod } = this.fb;
+    let targetFamilyId = clean;
+    let usedInvite = '';
+
+    // Preferred secure lookup via secret /invites/{code}
     try {
-      await this.fb.fsMod.setDoc(this.fb.fsMod.doc(this.fb.db, 'users', this.user.uid), {
-        familyId: clean,
+      const invSnap = await fsMod.getDoc(fsMod.doc(db, 'invites', clean));
+      if (invSnap.exists() && invSnap.data().familyId) {
+        targetFamilyId = invSnap.data().familyId;
+        usedInvite = clean;
+        const fRef = fsMod.doc(db, 'families', targetFamilyId);
+        const fSnap = await fsMod.getDoc(fRef);
+        if (fSnap.exists()) {
+          const existing = Array.isArray(fSnap.data().memberUids) ? fSnap.data().memberUids : [];
+          if (!existing.includes(this.user.uid)) {
+            await fsMod.setDoc(fRef, {
+              memberUids: [...existing, this.user.uid],
+              lastInviteCode: usedInvite
+            }, { merge: true });
+          }
+        }
+      }
+    } catch {}
+
+    this.familyId = targetFamilyId;
+    localStorage.setItem(`mv_fid_${this.user.uid}`, targetFamilyId);
+    try {
+      await fsMod.setDoc(fsMod.doc(db, 'users', this.user.uid), {
+        familyId: targetFamilyId,
+        joinInviteCode: usedInvite,
         updatedAt: new Date().toISOString()
       }, { merge: true });
-    } catch { /* local override still applies if rules block users */ }
+    } catch {}
     this._startCloudListeners();
     this.onChange();
   }
 
   async resetToOwnFamilySpace() {
     if (!this.user) return;
-    await this.joinFamilySpace(this.user.uid);
+    const { db, fsMod } = this.fb;
+    this.familyId = this.user.uid;
+    localStorage.setItem(`mv_fid_${this.user.uid}`, this.user.uid);
+    try {
+      await fsMod.setDoc(fsMod.doc(db, 'users', this.user.uid), {
+        familyId: this.user.uid,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    } catch {}
+    this._startCloudListeners();
+    this.onChange();
   }
 
-  // AUTH ACTIONS
+  // AUTH & ACCOUNT MANAGEMENT
   async signIn(rawIdentifier, password) {
     const fb = await this.initFirebase();
     const email = normalizeAuthIdentifier(rawIdentifier);
@@ -344,10 +433,38 @@ export class MediVaultStore {
     const email = normalizeAuthIdentifier(rawIdentifier);
     localStorage.setItem('mv_mode', 'cloud');
     const cred = await fb.authMod.createUserWithEmailAndPassword(fb.auth, email, password);
-    if (name) {
-      await fb.authMod.updateProfile(cred.user, { displayName: name });
-    }
+    if (name) await fb.authMod.updateProfile(cred.user, { displayName: name });
     return cred;
+  }
+
+  async updateDisplayName(name) {
+    if (this.mode !== 'cloud' || !this.fb || !this.user) return;
+    await this.fb.authMod.updateProfile(this.user, { displayName: name });
+    try {
+      await this.fb.fsMod.setDoc(this.fb.fsMod.doc(this.fb.db, 'users', this.user.uid), {
+        displayName: name,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    } catch {}
+    this.onChange();
+  }
+
+  async changePassword(currentPw, newPw) {
+    if (this.mode !== 'cloud' || !this.fb || !this.user) throw new Error('not_cloud');
+    const { authMod } = this.fb;
+    const cred = authMod.EmailAuthProvider.credential(this.user.email, currentPw);
+    await authMod.reauthenticateWithCredential(this.user, cred);
+    await authMod.updatePassword(this.user, newPw);
+  }
+
+  async deleteCurrentAccount(currentPw) {
+    if (this.mode !== 'cloud' || !this.fb || !this.user) throw new Error('not_cloud');
+    const { authMod, fsMod, db } = this.fb;
+    const cred = authMod.EmailAuthProvider.credential(this.user.email, currentPw);
+    await authMod.reauthenticateWithCredential(this.user, cred);
+    try { await fsMod.deleteDoc(fsMod.doc(db, 'users', this.user.uid)); } catch {}
+    await authMod.deleteUser(this.user);
+    localStorage.removeItem('mv_mode');
   }
 
   async resetPassword(email) {
@@ -367,9 +484,7 @@ export class MediVaultStore {
       return;
     }
     localStorage.removeItem('mv_mode');
-    if (this.fb) {
-      await this.fb.authMod.signOut(this.fb.auth);
-    }
+    if (this.fb) await this.fb.authMod.signOut(this.fb.auth);
   }
 
   // LOCAL (DEVICE-ONLY) MODE
@@ -383,14 +498,22 @@ export class MediVaultStore {
     this.onAuthChange({ mode: 'local', user: this.user });
   }
 
+  async clearAllLocalData() {
+    if (this.mode !== 'local') return;
+    const db = await openIDB();
+    await Promise.all(IDB_STORES.map((s) => new Promise((res) => {
+      const tx = db.transaction(s, 'readwrite');
+      tx.objectStore(s).clear();
+      tx.oncomplete = () => res();
+      tx.onerror = () => res();
+    })));
+    await this._reloadLocal();
+  }
+
   async _reloadLocal() {
     const [members, records, medications, vitals, appointments, meta] = await Promise.all([
-      idbGetAll('members'),
-      idbGetAll('records'),
-      idbGetAll('medications'),
-      idbGetAll('vitals'),
-      idbGetAll('appointments'),
-      idbGet('meta', 'medLogs')
+      idbGetAll('members'), idbGetAll('records'), idbGetAll('medications'),
+      idbGetAll('vitals'), idbGetAll('appointments'), idbGet('meta', 'medLogs')
     ]);
     this.data.members = members.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
     this.data.records = records.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -410,16 +533,16 @@ export class MediVaultStore {
     for (const a of sample.appointments) await this.saveItem('appointments', a.id, a, true);
   }
 
-  // GENERIC CRUD
+  // GENERIC CRUD (preserves original ownerId on update for strict Firestore rules)
   async saveItem(colName, id, payload, isNew = false) {
     const now = new Date().toISOString();
     const docId = id || uid(colName.slice(0, 3));
-    const full = {
-      ...payload,
-      updatedAt: now,
-      familyId: this.familyId,
-      ownerId: this.user ? this.user.uid : 'local_device'
-    };
+    const existingList = this.data[colName] || [];
+    const existing = (!isNew && id) ? existingList.find((x) => x.id === id) : null;
+    const ownerId = (existing && existing.ownerId) || (this.user ? this.user.uid : 'local_device');
+    const familyId = (existing && existing.familyId) || this.familyId;
+
+    const full = { ...payload, updatedAt: now, familyId, ownerId };
     if (isNew || !id) full.createdAt = payload.createdAt || now;
 
     if (this.mode === 'local') {
@@ -430,11 +553,8 @@ export class MediVaultStore {
 
     const { db, fsMod } = this.fb;
     const ref = fsMod.doc(db, colName, docId);
-    if (isNew || !id) {
-      await fsMod.setDoc(ref, full);
-    } else {
-      await fsMod.setDoc(ref, full, { merge: true });
-    }
+    if (isNew || !id) await fsMod.setDoc(ref, full);
+    else await fsMod.setDoc(ref, full, { merge: true });
     return docId;
   }
 
@@ -448,7 +568,7 @@ export class MediVaultStore {
     await fsMod.deleteDoc(fsMod.doc(db, colName, id));
   }
 
-  // ATTACHMENTS (multi-page + legacy single-doc compatible)
+  // ATTACHMENTS
   async saveAttachment(attId, data) {
     const payload = {
       ...data,
@@ -480,57 +600,56 @@ export class MediVaultStore {
         try {
           const snap = await fsMod.getDoc(fsMod.doc(db, 'attachments', attId));
           if (snap.exists()) results.push({ id: snap.id, ...snap.data() });
-        } catch { /* ignore missing */ }
+        } catch {}
       }
     }
     return results;
   }
 
   async deleteAttachment(attId) {
-    try {
-      await this.deleteItem('attachments', attId);
-    } catch { /* ignore if missing */ }
+    try { await this.deleteItem('attachments', attId); } catch {}
   }
 
-  // Delete record + all its attachments
   async deleteRecordCascade(record) {
     const ids = new Set(Array.isArray(record.attachmentIds) ? record.attachmentIds : []);
     if (record.hasAttachment) ids.add(record.id);
-    for (const attId of ids) {
-      await this.deleteAttachment(attId);
-    }
+    for (const attId of ids) await this.deleteAttachment(attId);
     await this.deleteItem('records', record.id);
   }
 
-  // Delete member + EVERY linked record, attachment, medication, vital & appointment
   async deleteMemberCascade(memberId) {
-    const linkedRecs = this.data.records.filter((r) => r.memberId === memberId);
-    for (const r of linkedRecs) await this.deleteRecordCascade(r);
-
-    const linkedMeds = this.data.medications.filter((m) => m.memberId === memberId);
-    for (const m of linkedMeds) await this.deleteItem('medications', m.id);
-
-    const linkedVitals = this.data.vitals.filter((v) => v.memberId === memberId);
-    for (const v of linkedVitals) await this.deleteItem('vitals', v.id);
-
-    const linkedAppts = this.data.appointments.filter((a) => a.memberId === memberId);
-    for (const a of linkedAppts) await this.deleteItem('appointments', a.id);
-
+    for (const r of this.data.records.filter((x) => x.memberId === memberId)) await this.deleteRecordCascade(r);
+    for (const m of this.data.medications.filter((x) => x.memberId === memberId)) await this.deleteItem('medications', m.id);
+    for (const v of this.data.vitals.filter((x) => x.memberId === memberId)) await this.deleteItem('vitals', v.id);
+    for (const a of this.data.appointments.filter((x) => x.memberId === memberId)) await this.deleteItem('appointments', a.id);
     await this.deleteItem('members', memberId);
   }
 
-  // DAILY MEDICATION CHECK-OFF
-  async toggleMedLog(medId, slot, dateStr = todayLocal()) {
+  // DAILY MEDICATION CHECK-OFF + OPTIONAL PILL COUNT AUTO-DECREMENT
+  async toggleMedLog(medId, slot, dateStr = todayLocal(), forceVal = null) {
     const key = `${medId}_${slot}`;
     if (!this.data.medLogs[dateStr]) this.data.medLogs[dateStr] = {};
-    const next = !this.data.medLogs[dateStr][key];
+    const prev = Boolean(this.data.medLogs[dateStr][key]);
+    const next = forceVal === null ? !prev : Boolean(forceVal);
+    if (prev === next) return next;
+
     if (next) this.data.medLogs[dateStr][key] = true;
     else delete this.data.medLogs[dateStr][key];
     this.onChange();
 
+    // Update remaining pills count automatically if user tracks it
+    const med = this.data.medications.find((x) => x.id === medId);
+    if (med && med.pillsRemaining !== undefined && med.pillsRemaining !== '' && med.pillsRemaining !== null) {
+      const cur = Number(med.pillsRemaining);
+      if (!Number.isNaN(cur)) {
+        const nextCount = Math.max(0, cur + (next ? -1 : 1));
+        try { await this.saveItem('medications', med.id, { ...med, pillsRemaining: nextCount }, false); } catch {}
+      }
+    }
+
     if (this.mode === 'local') {
       await idbPut('meta', { id: 'medLogs', logs: this.data.medLogs });
-      return;
+      return next;
     }
     try {
       const { db, fsMod } = this.fb;
@@ -543,9 +662,9 @@ export class MediVaultStore {
         updatedAt: new Date().toISOString()
       }, { merge: true });
     } catch {
-      // Fall back to localStorage silently if medLogs isn't permitted
       localStorage.setItem(`mv_medlogs_${dateStr}`, JSON.stringify(this.data.medLogs[dateStr]));
     }
+    return next;
   }
 
   isMedTaken(medId, slot, dateStr = todayLocal()) {
@@ -553,12 +672,10 @@ export class MediVaultStore {
     try {
       const raw = JSON.parse(localStorage.getItem(`mv_medlogs_${dateStr}`) || '{}');
       return Boolean(raw[`${medId}_${slot}`]);
-    } catch {
-      return false;
-    }
+    } catch { return false; }
   }
 
-  // FULL JSON BACKUP & RESTORE
+  // FULL JSON BACKUP & RESTORE (SANITIZED)
   async exportFullBackup() {
     const attachments = [];
     for (const r of this.data.records) {
@@ -567,7 +684,7 @@ export class MediVaultStore {
     }
     return {
       app: 'MediVault',
-      version: 2,
+      version: 2.1,
       exportedAt: new Date().toISOString(),
       members: this.data.members,
       records: this.data.records,
@@ -578,31 +695,23 @@ export class MediVaultStore {
     };
   }
 
-  async importFullBackup(backupObj) {
-    if (!backupObj || typeof backupObj !== 'object') throw new Error('invalid_backup');
-    if (!Array.isArray(backupObj.members) && !Array.isArray(backupObj.records)) {
-      throw new Error('invalid_backup');
-    }
+  async importFullBackup(rawBackupObj) {
+    const clean = sanitizeImportedBackup(rawBackupObj);
     const saveList = async (colName, items) => {
-      if (!Array.isArray(items)) return;
       for (const item of items) {
-        if (!item || !item.id) continue;
         const { id, ...rest } = item;
         await this.saveItem(colName, id, rest, false);
       }
     };
-    await saveList('members', backupObj.members);
-    await saveList('records', backupObj.records);
-    await saveList('medications', backupObj.medications);
-    await saveList('vitals', backupObj.vitals);
-    await saveList('appointments', backupObj.appointments);
-    if (Array.isArray(backupObj.attachments)) {
-      for (const att of backupObj.attachments) {
-        if (att && att.id && att.dataUrl) {
-          const { id, ...rest } = att;
-          await this.saveAttachment(id, rest);
-        }
-      }
+    await saveList('members', clean.members);
+    await saveList('records', clean.records);
+    await saveList('medications', clean.medications);
+    await saveList('vitals', clean.vitals);
+    await saveList('appointments', clean.appointments);
+    for (const att of clean.attachments) {
+      const { id, ...rest } = att;
+      await this.saveAttachment(id, rest);
     }
+    return clean;
   }
 }

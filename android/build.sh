@@ -46,9 +46,7 @@ PY
 javac --release 11 \
     -cp "$PLATFORM_JAR" \
     -d "$BUILD_DIR/obj" \
-    "$BUILD_DIR/gen/com/medivault/family/R.java" \
-    "$SCRIPT_DIR/src/com/medivault/family/SharedFileProvider.java" \
-    "$SCRIPT_DIR/src/com/medivault/family/MainActivity.java"
+    $(find "$BUILD_DIR/gen" "$SCRIPT_DIR/src" -name '*.java')
 
 # 4. Dex bytecode
 "$BUILD_TOOLS/d8" \
