@@ -10,7 +10,7 @@ import {
 import {
   escapeHtml, isSafeDataUrl, normalizeSearch, todayLocal, addDaysLocal,
   daysUntil, calcAge, calcBMI, formatDateDisplay, formatTime12h, getMonthShort,
-  uid, sha256, compressImageAdaptive, readPdfAsDataUrl, downloadDataOrText,
+  uid, sha256, hashPinPBKDF2, compressImageAdaptive, readPdfAsDataUrl, downloadDataOrText,
   generateICS, generateAllMedsICS, generateSingleMedICS, recordsToCSV,
   computeExpenseSummary, parseVitalNumber, classifyVitalStatus,
   renderSparklineSVG, avatarColorClass, shareOrCopy, passwordStrength
@@ -22,6 +22,7 @@ import {
   requestAllAlarmPermissions, showWebNotification, syncAlarmsToNativeAndroid,
   consumeNativeTakenLogs, testAlarmBell, findDueAlarms
 } from './alarms.js';
+import { generateMemberPdfDataUrl, generateFamilyPdfDataUrl, generateSingleRecordPdfDataUrl, generateTimelinePdfDataUrl } from './pdf.js';
 import { MediVaultStore } from './store.js';
 
 const store = new MediVaultStore();
@@ -256,7 +257,7 @@ function getOpenModalIds() {
   const ids = [
     'confirmModal', 'doctorModal', 'memberModal', 'recordModal', 'medModal',
     'vitalModal', 'apptModal', 'resetPwModal', 'joinFamilyModal', 'iosGuideModal',
-    'changePwModal', 'deleteAccModal'
+    'editNameModal', 'changePwModal', 'deleteAccModal'
   ];
   return ids.filter((id) => !$(id).classList.contains('hidden'));
 }
@@ -537,12 +538,56 @@ function renderInstallBanner() {
   $('installBanner').classList.toggle('hidden', hide);
 }
 
+
+function renderSmartAlerts() {
+  const box = $('smartAlertsBox');
+  if (!box) return;
+  const alerts = [];
+  const today = todayLocal();
+
+  store.data.medications.filter((m) => m.active !== false).forEach((med) => {
+    const rDays = med.refillDate ? daysUntil(med.refillDate) : null;
+    if (rDays !== null && rDays <= 7) {
+      alerts.push({ kind: 'med', memberId: med.memberId, cls: rDays <= 0 ? 'badge-red' : 'badge-amber', text: `💊 ${med.name}: ${rDays <= 0 ? t('refillDue') : t('refillSoon')}` });
+    }
+    if (med.pillsRemaining !== undefined && med.pillsRemaining !== '' && med.pillsRemaining !== null && Number(med.pillsRemaining) <= 5) {
+      alerts.push({ kind: 'med', memberId: med.memberId, cls: 'badge-red', text: `⚠️ ${med.name}: ${t('medPillsLeft')} ${med.pillsRemaining}` });
+    }
+  });
+
+  store.data.appointments.filter((a) => !a.done).forEach((a) => {
+    const d = daysUntil(a.date);
+    if (d === 0 || d === 1) {
+      alerts.push({ kind: 'appt', memberId: a.memberId, cls: d === 0 ? 'badge-red' : 'badge-blue', text: `📅 ${a.title} (${d === 0 ? t('todayLabel') : t('tomorrowLabel')})` });
+    }
+  });
+
+  const seenVital = new Set();
+  store.data.vitals.forEach((v) => {
+    const k = `${v.memberId}|${normalizeSearch(v.name)}`;
+    if (seenVital.has(k)) return;
+    seenVital.add(k);
+    const st = classifyVitalStatus(v.name, v.value);
+    if (st === 'high' || st === 'low') {
+      const m = getMember(v.memberId);
+      alerts.push({ kind: 'vital', memberId: v.memberId, cls: st === 'high' ? 'badge-red' : 'badge-amber', text: `📊 ${m ? m.name + ': ' : ''}${v.name} ${v.value}` });
+    }
+  });
+
+  if (!alerts.length) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  box.innerHTML = alerts.slice(0, 6).map((al) =>
+    `<button type="button" class="badge ${al.cls}" style="cursor:pointer;padding:6px 10px;" data-action="search-jump" data-kind="${al.kind}" data-member="${escapeHtml(al.memberId)}" data-id="">${escapeHtml(al.text)}</button>`
+  ).join('');
+}
+
 // ---------- VIEW 1: FAMILY HOME ----------
 function renderHome() {
   const today = todayLocal();
   const activeMeds = store.data.medications.filter((m) => m.active !== false);
   const upcomingAppts = store.data.appointments.filter((a) => !a.done && a.date >= today);
 
+  renderSmartAlerts();
   $('homeStats').innerHTML = `
     <div class="stat-box"><div class="stat-val tabular">${store.data.members.length}</div><div class="stat-lbl">${escapeHtml(t('statMembers'))}</div></div>
     <div class="stat-box"><div class="stat-val tabular">${store.data.records.length}</div><div class="stat-lbl">${escapeHtml(t('statRecords'))}</div></div>
@@ -731,6 +776,7 @@ function renderRecordCards(container, list, showMemberBadge = false) {
             ${r.cost ? `<span class="badge badge-muted tabular">${escapeHtml(r.cost)}</span>` : ''}
           </div>
           <div class="row" style="gap:6px;">
+            <button type="button" class="btn btn-ghost btn-xs" title="PDF" data-action="pdf-record" data-id="${escapeHtml(r.id)}">📄 PDF</button>
             <button type="button" class="icon-btn icon-btn-sm" title="${escapeHtml(t('edit'))}" data-action="edit-record" data-id="${escapeHtml(r.id)}">✏️</button>
             <button type="button" class="icon-btn icon-btn-sm icon-btn-danger" title="${escapeHtml(t('delete'))}" data-action="delete-record" data-id="${escapeHtml(r.id)}">🗑️</button>
           </div>
@@ -995,7 +1041,13 @@ function renderSettings() {
   $('settingsEnableAlertsBtn').classList.toggle('hidden', isOk);
   if ($('defaultSoundSelect')) $('defaultSoundSelect').value = defaultAlarmSound;
 
-  const hasPin = Boolean(localStorage.getItem('mv_pin_hash'));
+  const hasPin = Boolean(localStorage.getItem('mv_pin_v3') || localStorage.getItem('mv_pin_hash'));
+  const privRow = $('privacyScreenRow');
+  if (privRow) {
+    const isAnd = Boolean(window.MediVaultNative && typeof window.MediVaultNative.setPrivacyScreen === 'function');
+    privRow.classList.toggle('hidden', !isAnd);
+    $('privacyScreenToggle').checked = localStorage.getItem('mv_privacy_screen') === '1';
+  }
   $('pinStatusLabel').textContent = hasPin ? t('pinLockEnabled') : t('pinLockDisabled');
   $('togglePinBtn').textContent = hasPin ? t('removePin') : t('setPin');
   $('togglePinBtn').className = `btn btn-sm ${hasPin ? 'btn-danger' : 'btn-soft'}`;
@@ -1040,6 +1092,7 @@ function renderMemberView() {
     ${m.surgeries ? `<div class="form-hint" style="margin-top:8px;"><strong>${escapeHtml(t('surgeriesLabel'))}</strong> ${escapeHtml(m.surgeries)}</div>` : ''}
     <div class="row-wrap" style="margin-top:12px;">
       <button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-action="open-doctor" data-id="${escapeHtml(m.id)}">🩺 ${escapeHtml(t('doctorView'))}</button>
+      <button type="button" class="btn btn-soft btn-sm" data-action="pdf-member" data-id="${escapeHtml(m.id)}">📄 PDF</button>
       ${m.emergencyPhone ? `<a href="tel:${encodeURIComponent(m.emergencyPhone)}" class="emergency-call">📞 ${escapeHtml(m.emergencyName || t('call'))}</a>` : ''}
     </div>
   `;
@@ -1480,7 +1533,7 @@ function buildPrintableMemberHtml(m) {
           <h1 style="margin:0;font-size:18pt;color:#0F766E;">${escapeHtml(m.name)}</h1>
           <div style="font-size:10pt;color:#475569;">${escapeHtml([getRelationLabel(m.relation), calcAge(m.birthDate, t), m.bloodType ? t('bloodType') + ': ' + m.bloodType : '', m.emergencyPhone ? t('emergencyLabel') + ' ' + m.emergencyPhone : ''].filter(Boolean).join(' • '))}</div>
         </div>
-        <div style="font-size:9pt;color:#64748b;text-align:end;">MediVault<br>${escapeHtml(todayLocal())}</div>
+        <div style="font-size:9pt;color:#64748b;text-align:end;">Doctor House<br>${escapeHtml(todayLocal())}</div>
       </div>
       ${m.allergies ? `<div class="print-alert">⚠️ ${escapeHtml(t('allergyLabel'))} ${escapeHtml(m.allergies)}</div>` : ''}
       ${m.chronic ? `<p><strong>${escapeHtml(t('chronicLabel'))}</strong> ${escapeHtml(m.chronic)}</p>` : ''}
@@ -1625,11 +1678,32 @@ async function handlePinDigit(digit) {
   updatePinDots();
   if (pinBuffer.length < 4) return;
 
-  const hash = await sha256(`mv_pin_v2:${pinBuffer}`);
-  const stored = localStorage.getItem('mv_pin_hash');
+  const verifyStoredPin = async (entered) => {
+    const v3Raw = localStorage.getItem('mv_pin_v3');
+    if (v3Raw) {
+      try {
+        const obj = JSON.parse(v3Raw);
+        const res = await hashPinPBKDF2(entered, obj.salt);
+        return res.hash === obj.hash;
+      } catch {}
+    }
+    const legacy = localStorage.getItem('mv_pin_hash');
+    if (legacy) {
+      const lh = await sha256(`mv_pin_v2:${entered}`);
+      if (lh === legacy) {
+        // Silently upgrade legacy hash to salted PBKDF2
+        const upgraded = await hashPinPBKDF2(entered);
+        localStorage.setItem('mv_pin_v3', JSON.stringify(upgraded));
+        localStorage.removeItem('mv_pin_hash');
+        return true;
+      }
+    }
+    return false;
+  };
+  const okCheck = (pinMode === 'unlock' || pinMode === 'change_verify' || pinMode === 'remove') ? await verifyStoredPin(pinBuffer) : false;
 
   if (pinMode === 'unlock') {
-    if (hash === stored) {
+    if (okCheck) {
       localStorage.setItem('mv_pin_fails', '0');
       pinUnlocked = true;
       $('pinScreen').classList.add('hidden');
@@ -1640,7 +1714,7 @@ async function handlePinDigit(digit) {
       setTimeout(() => { pinBuffer = ''; updatePinDots(); }, 550);
     }
   } else if (pinMode === 'change_verify') {
-    if (hash === stored) {
+    if (okCheck) {
       localStorage.setItem('mv_pin_fails', '0');
       pinMode = 'set1';
       pinBuffer = '';
@@ -1660,7 +1734,9 @@ async function handlePinDigit(digit) {
     updatePinDots();
   } else if (pinMode === 'set2') {
     if (pinBuffer === pinFirst) {
-      localStorage.setItem('mv_pin_hash', hash);
+      const rec = await hashPinPBKDF2(pinBuffer);
+      localStorage.setItem('mv_pin_v3', JSON.stringify(rec));
+      localStorage.removeItem('mv_pin_hash');
       localStorage.setItem('mv_pin_fails', '0');
       pinUnlocked = true;
       $('pinScreen').classList.add('hidden');
@@ -1674,7 +1750,8 @@ async function handlePinDigit(digit) {
       setTimeout(() => updatePinDots(), 550);
     }
   } else if (pinMode === 'remove') {
-    if (hash === stored) {
+    if (okCheck) {
+      localStorage.removeItem('mv_pin_v3');
       localStorage.removeItem('mv_pin_hash');
       localStorage.setItem('mv_pin_fails', '0');
       $('pinScreen').classList.add('hidden');
@@ -1748,6 +1825,39 @@ function wireEvents() {
         break;
       case 'open-member': openMember(id); break;
       case 'open-doctor': e.stopPropagation(); openDoctorView(id); break;
+      case 'pdf-member': {
+        e.stopPropagation();
+        const m = getMember(id);
+        if (!m) break;
+        showToast(t('pdfGenerating'), 'default', 2200);
+        try {
+          const url = generateMemberPdfDataUrl({
+            member: m, medications: store.data.medications, vitals: store.data.vitals,
+            records: store.data.records, lang, t,
+            getTypeLabel: (v) => getTypeMeta(v)[lang],
+            getRelationLabel, getFoodLabel
+          });
+          downloadDataOrText(url, `Doctor-House-${m.name.replace(/\s+/g, '_')}-${todayLocal()}.pdf`, 'application/pdf');
+          showToast(t('pdfReady'), 'success');
+        } catch { showToast(t('opError'), 'error'); }
+        break;
+      }
+      case 'pdf-record': {
+        const rec = store.data.records.find((r) => r.id === id);
+        if (!rec) break;
+        showToast(t('pdfGenerating'), 'default', 2200);
+        try {
+          const m = getMember(rec.memberId);
+          const atts = await store.getAttachmentsForRecord(rec);
+          const url = await generateSingleRecordPdfDataUrl({
+            record: rec, member: m, attachments: atts, lang, t,
+            getTypeLabel: (v) => getTypeMeta(v)[lang]
+          });
+          downloadDataOrText(url, `Doctor-House-Record-${rec.date || todayLocal()}.pdf`, 'application/pdf');
+          showToast(t('pdfReady'), 'success');
+        } catch { showToast(t('opError'), 'error'); }
+        break;
+      }
       case 'load-sample':
         try { await store.loadSampleData(lang); showToast(t('sampleLoaded'), 'success'); }
         catch { showToast(t('opError'), 'error'); }
@@ -1829,7 +1939,7 @@ function wireEvents() {
         break;
       case 'export-all-meds-ics': {
         const ics = generateAllMedsICS(store.data.medications, store.data.members, getMedTimes);
-        downloadDataOrText(ics, `MediVault-Med-Alarms-${todayLocal()}.ics`, 'text/calendar;charset=utf-8');
+        downloadDataOrText(ics, `Doctor-House-Med-Alarms-${todayLocal()}.ics`, 'text/calendar;charset=utf-8');
         showToast(t('downloadStarted'), 'success');
         break;
       }
@@ -1838,7 +1948,7 @@ function wireEvents() {
         if (med) {
           const m = getMember(med.memberId);
           const ics = generateSingleMedICS(med, m ? m.name : '', getMedTimes(med));
-          downloadDataOrText(ics, `medivault-med-${med.id}.ics`, 'text/calendar;charset=utf-8');
+          downloadDataOrText(ics, `doctor-house-med-${med.id}.ics`, 'text/calendar;charset=utf-8');
           showToast(t('downloadStarted'), 'success');
         }
         break;
@@ -1883,7 +1993,7 @@ function wireEvents() {
             date: a.date, time: a.time, location: a.location,
             description: a.notes, leadMins: Number(a.remindLeadMins ?? 120)
           });
-          downloadDataOrText(ics, `medivault-visit-${a.date}.ics`, 'text/calendar;charset=utf-8');
+          downloadDataOrText(ics, `doctor-house-visit-${a.date}.ics`, 'text/calendar;charset=utf-8');
           showToast(t('downloadStarted'), 'success');
         }
         break;
@@ -2188,12 +2298,56 @@ function wireEvents() {
   });
   $('docWhatsappBtn').addEventListener('click', () => {
     const m = getMember(currentDoctorMemberId); if (!m) return;
-    window.open(`https://wa.me/?text=${encodeURIComponent(buildDoctorSummaryText(m))}`, '_blank', 'noopener');
+    window.open(`https://wa.me/?text=${encodeURIComponent(buildDoctorSummaryText(m))}`, '_blank', 'noopener,noreferrer');
+  });
+  $('docSavePdfBtn').addEventListener('click', () => {
+    const m = getMember(currentDoctorMemberId); if (!m) return;
+    showToast(t('pdfGenerating'), 'default', 2200);
+    try {
+      const url = generateMemberPdfDataUrl({
+        member: m, medications: store.data.medications, vitals: store.data.vitals,
+        records: store.data.records, lang, t,
+        getTypeLabel: (v) => getTypeMeta(v)[lang],
+        getRelationLabel, getFoodLabel
+      });
+      downloadDataOrText(url, `Doctor-House-${m.name.replace(/\s+/g, '_')}-${todayLocal()}.pdf`, 'application/pdf');
+      showToast(t('pdfReady'), 'success');
+    } catch { showToast(t('opError'), 'error'); }
+  });
+  $('exportTimelinePdfBtn').addEventListener('click', () => {
+    const q = normalizeSearch($('timelineSearch').value || '');
+    const list = store.data.records
+      .filter((r) => timelineMemberFilter === 'all' || r.memberId === timelineMemberFilter)
+      .filter((r) => timelineTypeFilter === 'all' || r.type === timelineTypeFilter)
+      .filter((r) => !q || normalizeSearch(`${r.specialty} ${r.doctor} ${r.diagnosis} ${r.notes} ${(getMember(r.memberId)?.name) || ''}`).includes(q));
+    showToast(t('pdfGenerating'), 'default', 2200);
+    try {
+      const url = generateTimelinePdfDataUrl({
+        records: list, members: store.data.members, lang, t,
+        getTypeLabel: (v) => getTypeMeta(v)[lang]
+      });
+      downloadDataOrText(url, `Doctor-House-Records-${todayLocal()}.pdf`, 'application/pdf');
+      showToast(t('pdfReady'), 'success');
+    } catch { showToast(t('opError'), 'error'); }
+  });
+  $('saveFamilyPdfBtn').addEventListener('click', () => {
+    if (!store.data.members.length) { showToast(t('noMembersTitle'), 'warning'); return; }
+    showToast(t('pdfGenerating'), 'default', 2200);
+    try {
+      const url = generateFamilyPdfDataUrl({
+        members: store.data.members, medications: store.data.medications,
+        vitals: store.data.vitals, records: store.data.records, lang, t,
+        getTypeLabel: (v) => getTypeMeta(v)[lang],
+        getRelationLabel, getFoodLabel
+      });
+      downloadDataOrText(url, `Doctor-House-Family-Report-${todayLocal()}.pdf`, 'application/pdf');
+      showToast(t('pdfReady'), 'success');
+    } catch { showToast(t('opError'), 'error'); }
   });
   $('docPrintBtn').addEventListener('click', () => {
     const m = getMember(currentDoctorMemberId); if (!m) return;
     $('printArea').innerHTML = buildPrintableMemberHtml(m);
-    triggerPrint(`MediVault-${m.name}`);
+    triggerPrint(`Doctor-House-${m.name}`);
   });
 
   // Settings actions
@@ -2219,7 +2373,7 @@ function wireEvents() {
   });
   $('settingsExportAllIcsBtn').addEventListener('click', () => {
     const ics = generateAllMedsICS(store.data.medications, store.data.members, getMedTimes);
-    downloadDataOrText(ics, `MediVault-Med-Alarms-${todayLocal()}.ics`, 'text/calendar;charset=utf-8');
+    downloadDataOrText(ics, `Doctor-House-Med-Alarms-${todayLocal()}.ics`, 'text/calendar;charset=utf-8');
     showToast(t('downloadStarted'), 'success');
   });
 
@@ -2244,11 +2398,26 @@ function wireEvents() {
     await store.resetToOwnFamilySpace(); showToast(t('familyReset'), 'success'); renderSettings();
   });
 
-  $('editNameBtn').addEventListener('click', async () => {
-    const next = prompt(t('fullName'), (store.user && store.user.displayName) || '');
-    if (next && next.trim()) {
-      try { await store.updateDisplayName(next.trim()); showToast(t('save') + ' ✓', 'success'); renderSettings(); }
-      catch { showToast(t('opError'), 'error'); }
+  $('editNameBtn').addEventListener('click', () => {
+    $('enInput').value = (store.user && store.user.displayName) || '';
+    showModal('editNameModal');
+  });
+  $('editNameForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const next = $('enInput').value.trim();
+    if (!next) return;
+    try {
+      await store.updateDisplayName(next);
+      closeModal('editNameModal');
+      showToast(t('save') + ' ✓', 'success');
+      renderSettings();
+    } catch { showToast(t('opError'), 'error'); }
+  });
+  $('privacyScreenToggle').addEventListener('change', (e) => {
+    const on = Boolean(e.target.checked);
+    localStorage.setItem('mv_privacy_screen', on ? '1' : '0');
+    if (window.MediVaultNative && typeof window.MediVaultNative.setPrivacyScreen === 'function') {
+      try { window.MediVaultNative.setPrivacyScreen(on); } catch {}
     }
   });
   $('openChangePwBtn').addEventListener('click', () => { $('changePwForm').reset(); $('cpError').classList.add('hidden'); showModal('changePwModal'); });
@@ -2292,7 +2461,7 @@ function wireEvents() {
   });
   $('dismissLegacyBtn').addEventListener('click', () => { sessionStorage.setItem('mv_legacy_dismissed', '1'); $('legacyBanner').classList.add('hidden'); });
 
-  $('togglePinBtn').addEventListener('click', () => openPinScreen(localStorage.getItem('mv_pin_hash') ? 'remove' : 'set1'));
+  $('togglePinBtn').addEventListener('click', () => openPinScreen((localStorage.getItem('mv_pin_v3') || localStorage.getItem('mv_pin_hash')) ? 'remove' : 'set1'));
   $('changePinBtn').addEventListener('click', () => openPinScreen('change_verify'));
   $('pinPad').addEventListener('click', (e) => { const k = e.target.closest('[data-digit]'); if (k) handlePinDigit(k.dataset.digit); });
   $('pinBackspaceBtn').addEventListener('click', () => { pinBuffer = pinBuffer.slice(0, -1); updatePinDots(); });
@@ -2300,7 +2469,7 @@ function wireEvents() {
 
   const doCsvExport = () => {
     const csv = recordsToCSV(store.data.records, store.data.members, lang);
-    downloadDataOrText(csv, `MediVault-Records-${todayLocal()}.csv`, 'text/csv;charset=utf-8');
+    downloadDataOrText(csv, `Doctor-House-Records-${todayLocal()}.csv`, 'text/csv;charset=utf-8');
     showToast(t('downloadStarted'), 'success');
   };
   $('exportCsvQuickBtn').addEventListener('click', doCsvExport);
@@ -2309,7 +2478,7 @@ function wireEvents() {
   $('exportJsonBtn').addEventListener('click', async () => {
     try {
       const data = await store.exportFullBackup();
-      downloadDataOrText(JSON.stringify(data, null, 2), `MediVault-Backup-${todayLocal()}.json`, 'application/json');
+      downloadDataOrText(JSON.stringify(data, null, 2), `Doctor-House-Backup-${todayLocal()}.json`, 'application/json');
       showToast(t('exportDone'), 'success');
     } catch { showToast(t('opError'), 'error'); }
   });
@@ -2326,7 +2495,7 @@ function wireEvents() {
   $('printFamilyBtn').addEventListener('click', () => {
     if (!store.data.members.length) { showToast(t('noMembersTitle'), 'warning'); return; }
     $('printArea').innerHTML = store.data.members.map(buildPrintableMemberHtml).join('');
-    triggerPrint(`MediVault-Family-${todayLocal()}`);
+    triggerPrint(`Doctor-House-Family-${todayLocal()}`);
   });
 
   $('openIosGuideBtn').addEventListener('click', () => showModal('iosGuideModal'));
@@ -2380,7 +2549,7 @@ function wireEvents() {
     if (document.hidden) {
       bgHiddenAt = Date.now();
     } else {
-      if (bgHiddenAt && Date.now() - bgHiddenAt > 60000 && localStorage.getItem('mv_pin_hash') && store.mode !== 'none') {
+      if (bgHiddenAt && Date.now() - bgHiddenAt > 60000 && (localStorage.getItem('mv_pin_v3') || localStorage.getItem('mv_pin_hash')) && store.mode !== 'none') {
         pinUnlocked = false;
         openPinScreen('unlock');
       }
@@ -2442,8 +2611,9 @@ store.subscribeAuth(async ({ mode, firebaseUnavailable }) => {
     handleQueryAlarmAction();
     await applyPendingNativeTakenLogs();
     syncNativeAlarms();
+    if (localStorage.getItem('mv_privacy_screen') === '1' && window.MediVaultNative && typeof window.MediVaultNative.setPrivacyScreen === 'function') { try { window.MediVaultNative.setPrivacyScreen(true); } catch {} }
     startAlarmLoop();
-    if (localStorage.getItem('mv_pin_hash') && !pinUnlocked) openPinScreen('unlock');
+    if ((localStorage.getItem('mv_pin_v3') || localStorage.getItem('mv_pin_hash')) && !pinUnlocked) openPinScreen('unlock');
   } else {
     $('appShell').classList.add('hidden');
     $('authScreen').classList.remove('hidden');

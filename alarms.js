@@ -347,7 +347,7 @@ export function testAlarmBell(soundType = 'bell', lang = 'ar') {
     try { window.MediVaultNative.testNativeBell(soundType, lang); } catch {}
   } else {
     showWebNotification({
-      title: lang === 'ar' ? '🔔 تجربة منبه ملفي الطبي' : '🔔 MediVault Alarm Test',
+      title: lang === 'ar' ? '🔔 تجربة منبه Doctor House' : '🔔 Doctor House Alarm Test',
       body: lang === 'ar' ? 'التنبيهات الصوتية تعمل بنجاح!' : 'Medication alarm sound is working!',
       tag: 'mv_test_bell',
       data: { kind: 'test' },

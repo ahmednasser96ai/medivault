@@ -252,6 +252,21 @@ export async function sha256(text) {
   return (h >>> 0).toString(16);
 }
 
+// PBKDF2-SHA256 salted hash for local PIN (10,000 iterations — slows offline guessing)
+export async function hashPinPBKDF2(pin, existingSaltHex = '') {
+  const saltHex = existingSaltHex || Array.from(crypto.getRandomValues(new Uint8Array(16))).map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (crypto && crypto.subtle) {
+    try {
+      const saltBytes = new Uint8Array(saltHex.match(/.{1,2}/g).map((x) => parseInt(x, 16)));
+      const keyMat = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations: 10000, hash: 'SHA-256' }, keyMat, 256);
+      const hashHex = Array.from(new Uint8Array(bits)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      return { salt: saltHex, hash: hashHex, algo: 'pbkdf2' };
+    } catch {}
+  }
+  return { salt: saltHex, hash: await sha256(`${saltHex}:${pin}`), algo: 'sha256' };
+}
+
 export function dataUrlKB(dataUrl) {
   if (!dataUrl) return 0;
   const comma = dataUrl.indexOf(',');
@@ -404,10 +419,11 @@ export function generateSingleMedICS(med, memberName, times) {
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MediVault//Medication Alarm//EN', ...medEventsICS(med, memberName, times), 'END:VCALENDAR'].join('\r\n');
 }
 
-// CSV Export with UTF-8 BOM so Arabic opens cleanly in Excel
+// CSV Export with UTF-8 BOM + CWE-1236 formula injection neutralization
 function csvCell(val) {
-  const s = String(val ?? '').replace(/"/g, '""');
-  return `"${s}"`;
+  let s = String(val ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
 }
 
 export function recordsToCSV(records, members, lang = 'ar') {
