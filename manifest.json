@@ -1,13 +1,14 @@
 {
   "id": "./index.html",
-  "name": "ملفي الطبي - MediVault",
-  "short_name": "ملفي الطبي",
-  "description": "أرشيف الروشتات والتحاليل والأدوية والمواعيد الطبية للعيلة — يعمل على كل التليفونات وأوفلاين",
+  "name": "Doctor House",
+  "short_name": "Doctor House",
+  "description": "Family medical archive for prescriptions, labs, medications, ringing alarms & PDF reports — offline-first on every phone",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
   "background_color": "#F3F7F6",
   "theme_color": "#0F766E",
@@ -40,8 +41,8 @@
   ],
   "shortcuts": [
     {
-      "name": "أفراد العيلة",
-      "short_name": "العيلة",
+      "name": "Doctor House",
+      "short_name": "Doctor House",
       "url": "./index.html"
     }
   ]

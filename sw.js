@@ -1,10 +1,11 @@
-const CACHE_NAME = 'medivault-v4';
+const CACHE_NAME = 'doctor-house-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './alarms.js',
+  './pdf.js',
   './i18n.js',
   './utils.js',
   './store.js',

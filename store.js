@@ -366,7 +366,7 @@ export class MediVaultStore {
 
   async joinFamilySpace(code) {
     const clean = String(code || '').trim();
-    if (!clean) throw new Error('empty_code');
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(clean)) throw new Error('invalid_code');
     if (this.mode !== 'cloud' || !this.fb || !this.user) throw new Error('not_cloud');
     const { db, fsMod } = this.fb;
     let targetFamilyId = clean;
@@ -683,8 +683,8 @@ export class MediVaultStore {
       atts.forEach((a) => attachments.push(a));
     }
     return {
-      app: 'MediVault',
-      version: 2.1,
+      app: 'Doctor House',
+      version: 3.0,
       exportedAt: new Date().toISOString(),
       members: this.data.members,
       records: this.data.records,

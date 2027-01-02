@@ -24,11 +24,13 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -38,22 +40,48 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * MediVault (ملفي الطبي) Android Shell v2.1.
- * Hardened WebView wrapper with REAL native AlarmManager ringing medication
- * alarms, camera/gallery capture, Share/Download bridge, PDF PrintManager,
- * and strict origin verification on all JS bridge calls.
+ * Doctor House Android Shell v3.0.0.
+ * - ZERO browser / URL / HTML title bar (explicit NoActionBar + bundled assets/www/)
+ * - Instant 100% offline first load via strict whitelisted shouldInterceptRequest()
+ * - Native AlarmManager.setAlarmClock() ringing medication bell + Snooze/Taken actions
+ * - Camera/gallery/PDF chooser, Share/PDF export bridge, FLAG_SECURE privacy toggle
+ * - Strict origin guard on all @JavascriptInterface calls
  */
 public class MainActivity extends Activity {
     private static final String APP_URL = "https://ahmednasser96ai.github.io/medivault/";
     private static final String APP_HOST = "ahmednasser96ai.github.io";
+    private static final String APP_PATH_PREFIX = "/medivault/";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_CAMERA_PERM = 1002;
     private static final int REQ_NOTIF_PERM = 1003;
+
+    // Strict whitelist of bundled web assets served from assets/www/
+    private static final Map<String, String> BUNDLED_ASSETS = new HashMap<>();
+    static {
+        BUNDLED_ASSETS.put("index.html", "text/html");
+        BUNDLED_ASSETS.put("styles.css", "text/css");
+        BUNDLED_ASSETS.put("app.js", "application/javascript");
+        BUNDLED_ASSETS.put("alarms.js", "application/javascript");
+        BUNDLED_ASSETS.put("pdf.js", "application/javascript");
+        BUNDLED_ASSETS.put("store.js", "application/javascript");
+        BUNDLED_ASSETS.put("utils.js", "application/javascript");
+        BUNDLED_ASSETS.put("i18n.js", "application/javascript");
+        BUNDLED_ASSETS.put("manifest.json", "application/manifest+json");
+        BUNDLED_ASSETS.put("sw.js", "application/javascript");
+        BUNDLED_ASSETS.put("icon-192.png", "image/png");
+        BUNDLED_ASSETS.put("icon-512.png", "image/png");
+        BUNDLED_ASSETS.put("icon-maskable-192.png", "image/png");
+        BUNDLED_ASSETS.put("icon-maskable-512.png", "image/png");
+        BUNDLED_ASSETS.put("apple-touch-icon.png", "image/png");
+    }
 
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
@@ -63,7 +91,9 @@ public class MainActivity extends Activity {
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(savedInstanceState);
+        if (getActionBar() != null) getActionBar().hide();
 
         Window window = getWindow();
         window.setStatusBarColor(Color.parseColor("#0F766E"));
@@ -74,6 +104,9 @@ public class MainActivity extends Activity {
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#F3F7F6"));
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         setContentView(webView);
 
         WebSettings s = webView.getSettings();
@@ -82,16 +115,44 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setCacheMode(isOnline() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK);
-        s.setUserAgentString(s.getUserAgentString() + " MediVaultAndroid/2.1");
+        s.setUserAgentString(s.getUserAgentString() + " DoctorHouseAndroid/3.0");
 
         webView.addJavascriptInterface(new NativeBridge(), "MediVaultNative");
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri != null && "https".equalsIgnoreCase(uri.getScheme()) && APP_HOST.equalsIgnoreCase(uri.getHost())) {
+                    String path = uri.getPath();
+                    if (path != null && (path.equals("/medivault") || path.startsWith(APP_PATH_PREFIX))) {
+                        String rel = path.equals("/medivault") || path.equals(APP_PATH_PREFIX)
+                                ? "index.html"
+                                : path.substring(APP_PATH_PREFIX.length());
+                        String mime = BUNDLED_ASSETS.get(rel);
+                        if (mime != null) {
+                            try {
+                                InputStream is = getAssets().open("www/" + rel);
+                                Map<String, String> headers = new HashMap<>();
+                                headers.put("Cache-Control", "no-store");
+                                headers.put("X-Content-Type-Options", "nosniff");
+                                return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, is);
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleExternalUri(request.getUrl());
@@ -137,7 +198,7 @@ public class MainActivity extends Activity {
         });
 
         if (savedInstanceState != null) webView.restoreState(savedInstanceState);
-        else webView.loadUrl(APP_URL);
+        else webView.loadUrl(APP_URL + "index.html");
     }
 
     private void purgeOldCacheFiles() {
@@ -254,10 +315,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         if (requestCode == REQ_CAMERA_PERM) { launchFileChooser(pendingParams); return; }
-        if (requestCode == REQ_NOTIF_PERM) {
-            maybePromptExactAlarm();
-            return;
-        }
+        if (requestCode == REQ_NOTIF_PERM) { maybePromptExactAlarm(); return; }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
@@ -316,7 +374,7 @@ public class MainActivity extends Activity {
     }
 
     private String sanitizeFilename(String raw) {
-        if (raw == null || raw.trim().isEmpty()) return "medivault_export";
+        if (raw == null || raw.trim().isEmpty()) return "doctor_house_export";
         return raw.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
 
@@ -374,6 +432,15 @@ public class MainActivity extends Activity {
                     PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(safeName);
                     pm.print(safeName, adapter, new PrintAttributes.Builder().build());
                 } catch (Exception e) { Toast.makeText(MainActivity.this, "تعذّرت الطباعة", Toast.LENGTH_SHORT).show(); }
+            });
+        }
+
+        @JavascriptInterface
+        public void setPrivacyScreen(boolean enabled) {
+            if (!isTrustedOrigin()) return;
+            runOnUiThread(() -> {
+                if (enabled) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             });
         }
 

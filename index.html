@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://www.gstatic.com; frame-src 'self' https://*.firebaseapp.com; object-src 'none'; base-uri 'self';" />
-  <title>ملفي الطبي | MediVault</title>
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://www.gstatic.com; frame-src 'self' https://*.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <title>Doctor House</title>
   <meta name="description" content="أرشيف الروشتات والتحاليل والأدوية ومنبهات الجرعات والمواعيد الطبية للعيلة — يعمل على كل التليفونات وأوفلاين" />
   <meta name="theme-color" content="#0F766E" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="ملفي الطبي" />
+  <meta name="apple-mobile-web-app-title" content="Doctor House" />
   <meta name="format-detection" content="telephone=no" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -77,7 +78,7 @@
           <svg width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4"/></svg>
         </div>
         <div>
-          <h1 class="auth-title" data-i18n="appTitle">ملفي الطبي</h1>
+          <h1 class="auth-title" data-i18n="appTitle">Doctor House</h1>
           <p class="auth-subtitle" data-i18n="authSubtitle">أرشيف الروشتات والتحاليل والملف الطبي للعيلة</p>
         </div>
       </div>
@@ -160,7 +161,7 @@
             <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4"/></svg>
           </div>
           <div class="header-titles">
-            <h1 id="headerTitle" class="header-title truncate" data-i18n="appTitle">ملفي الطبي</h1>
+            <h1 id="headerTitle" class="header-title truncate" data-i18n="appTitle">Doctor House</h1>
             <div class="status-row">
               <span id="statusDot" class="status-dot"></span>
               <span id="statusText" class="status-text" data-i18n="online">متصل • متزامن</span>
@@ -182,7 +183,7 @@
       <section id="view-family" class="stack fade-in">
         <div id="installBanner" class="install-banner hidden">
           <div>
-            <div class="install-banner-text" data-i18n="installTitle">ثبّت «ملفي الطبي» على تليفونك</div>
+            <div class="install-banner-text" data-i18n="installTitle">ثبّت «Doctor House» على تليفونك</div>
             <div class="install-banner-sub" data-i18n="installSub">افتحه بسرعة كأي تطبيق عادي ومن غير إنترنت</div>
           </div>
           <div class="install-banner-actions">
@@ -212,6 +213,7 @@
 
         <div id="globalSearchResults" class="search-results hidden"></div>
 
+        <div id="smartAlertsBox" class="chip-wrap hidden"></div>
         <div class="stats-strip" id="homeStats"></div>
 
         <div class="section-header">
@@ -234,7 +236,7 @@
         <div class="chip-row no-scrollbar" id="timelineMemberFilter"></div>
         <div class="row-between">
           <div class="chip-row no-scrollbar" id="timelineTypeFilter" style="flex:1;"></div>
-          <button type="button" id="exportCsvQuickBtn" class="btn btn-secondary btn-xs" style="flex-shrink:0;">📊 CSV</button>
+          <div class="row" style="gap:5px;flex-shrink:0;"><button type="button" id="exportTimelinePdfBtn" class="btn btn-soft btn-xs">📄 PDF</button><button type="button" id="exportCsvQuickBtn" class="btn btn-secondary btn-xs">📊 CSV</button></div>
         </div>
         <div id="timelineList" class="stack"></div>
       </section>
@@ -349,6 +351,13 @@
               <button type="button" id="togglePinBtn" class="btn btn-soft btn-sm" data-i18n="setPin">تفعيل PIN</button>
             </div>
           </div>
+          <label id="privacyScreenRow" class="settings-row hidden" style="cursor:pointer;">
+            <div>
+              <div class="settings-row-title" data-i18n="privacyScreenTitle">حماية الشاشة من التصوير</div>
+              <div class="settings-row-sub" data-i18n="privacyScreenSub"></div>
+            </div>
+            <input id="privacyScreenToggle" type="checkbox" style="width:20px;height:20px;accent-color:var(--brand-700);" />
+          </label>
         </div>
 
         <div class="settings-group">
@@ -375,6 +384,13 @@
             <span>⬆️</span>
             <input id="importJsonInput" type="file" accept="application/json,.json" class="sr-only" />
           </label>
+          <button type="button" id="saveFamilyPdfBtn" class="settings-row">
+            <div>
+              <div class="settings-row-title" data-i18n="savePdfReportTitle">تصدير تقرير العيلة كملف PDF مباشر</div>
+              <div class="settings-row-sub" data-i18n="savePdfReportSub">ينشئ ملف PDF حقيقي بالعربي والإنجليزي للحفظ أو الإرسال على واتساب</div>
+            </div>
+            <span class="badge badge-teal">PDF</span>
+          </button>
           <button type="button" id="printFamilyBtn" class="settings-row">
             <div>
               <div class="settings-row-title" data-i18n="printFamilyTitle">طباعة تقرير العيلة (PDF)</div>
@@ -386,12 +402,12 @@
 
         <div class="settings-group">
           <p class="settings-group-title" data-i18n="settingsApp">التطبيق على الهاتف</p>
-          <a href="./download/MediVault.apk" download="MediVault.apk" class="settings-row">
+          <a href="./download/Doctor-House.apk" download="Doctor-House.apk" class="settings-row">
             <div>
               <div class="settings-row-title" data-i18n="androidApkTitle">تحميل نسخة Android (APK)</div>
-              <div class="settings-row-sub" data-i18n="androidApkSub">مع منبّه أندرويد حقيقي يرنّ حتى والتطبيق مغلق.</div>
+              <div class="settings-row-sub" data-i18n="androidApkSub">تطبيق مستقل بالكامل بدون شريط متصفح، مع منبّه جرس حقيقي وحفظ PDF.</div>
             </div>
-            <span class="badge badge-green">v2.1 APK</span>
+            <span class="badge badge-green">v3.0 APK</span>
           </a>
           <button type="button" id="openIosGuideBtn" class="settings-row">
             <div>
@@ -414,7 +430,7 @@
           </button>
         </div>
 
-        <p class="form-hint" style="text-align:center;margin:4px 0 0;">MediVault • <span data-i18n="versionLabel">الإصدار 2.1</span></p>
+        <p class="form-hint" style="text-align:center;margin:4px 0 0;">Doctor House • <span data-i18n="versionLabel">الإصدار 3.0</span></p>
       </section>
 
       <!-- VIEW 6: MEMBER PROFILE -->
@@ -855,12 +871,32 @@
       <div class="modal-body">
         <div id="doctorViewContent" class="stack"></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:10px;border-top:1px solid var(--border);">
-          <button type="button" id="docShareBtn" class="btn btn-primary btn-sm">📤 <span data-i18n="shareSummary">مشاركة</span></button>
+          <button type="button" id="docSavePdfBtn" class="btn btn-primary btn-sm">📄 <span data-i18n="savePdfBtn">حفظ PDF</span></button>
           <button type="button" id="docWhatsappBtn" class="btn btn-soft btn-sm">💬 <span data-i18n="shareWhatsapp">واتساب</span></button>
+          <button type="button" id="docShareBtn" class="btn btn-secondary btn-sm">📤 <span data-i18n="shareSummary">مشاركة</span></button>
           <button type="button" id="docCopyBtn" class="btn btn-secondary btn-sm">📋 <span data-i18n="copySummary">نسخ الملخص</span></button>
-          <button type="button" id="docPrintBtn" class="btn btn-secondary btn-sm">🖨️ <span data-i18n="printPdf">طباعة / PDF</span></button>
+          <button type="button" id="docPrintBtn" class="btn btn-ghost btn-sm" style="grid-column:1 / -1;">🖨️ <span data-i18n="printPdf">طباعة</span></button>
         </div>
       </div>
+    </div>
+  </div>
+
+  
+  <!-- EDIT DISPLAY NAME MODAL -->
+  <div id="editNameModal" class="modal-backdrop hidden" data-backdrop-close="editNameModal">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3 class="modal-title" data-i18n="editProfileName">تعديل الاسم المعروض</h3>
+        <button type="button" class="icon-btn icon-btn-sm" data-close="editNameModal">✕</button>
+      </div>
+      <form id="editNameForm" class="modal-body">
+        <div class="field">
+          <label class="field-label" for="enInput" data-i18n="fullName">الاسم</label>
+          <input id="enInput" required maxlength="100" class="input" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" data-i18n="save">حفظ</button>
+      </form>
     </div>
   </div>
 
