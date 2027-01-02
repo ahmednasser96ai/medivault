@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://www.gstatic.com; frame-src 'self' https://*.firebaseapp.com; object-src 'none'; base-uri 'self';" />
   <title>ملفي الطبي | MediVault</title>
-  <meta name="description" content="أرشيف الروشتات والتحاليل والأدوية والمواعيد الطبية للعيلة — يعمل على كل التليفونات وأوفلاين" />
+  <meta name="description" content="أرشيف الروشتات والتحاليل والأدوية ومنبهات الجرعات والمواعيد الطبية للعيلة — يعمل على كل التليفونات وأوفلاين" />
   <meta name="theme-color" content="#0F766E" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,12 +17,9 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
 
-  <!-- Optional non-blocking web fonts (system Arabic/Latin fonts render immediately offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-  <!-- Offline-first Design System (zero CDN runtime dependency) -->
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -80,7 +78,7 @@
         </div>
         <div>
           <h1 class="auth-title" data-i18n="appTitle">ملفي الطبي</h1>
-          <p class="auth-subtitle" data-i18n="authSubtitle">أرشيف الروشتات والتحاليل والملف الطبي للعيلة — يعمل على كل التليفونات وأوفلاين</p>
+          <p class="auth-subtitle" data-i18n="authSubtitle">أرشيف الروشتات والتحاليل والملف الطبي للعيلة</p>
         </div>
       </div>
 
@@ -89,7 +87,6 @@
         <button type="button" id="authTabSignup" class="seg-btn" data-i18n="createAccount">إنشاء حساب</button>
       </div>
 
-      <!-- LOGIN FORM -->
       <form id="loginForm" class="stack">
         <div class="field">
           <label class="field-label" for="loginEmail" data-i18n="usernameOrEmail">اسم المستخدم أو البريد الإلكتروني</label>
@@ -109,7 +106,6 @@
         <button type="submit" id="loginBtn" class="btn btn-primary btn-block" data-i18n="signIn">تسجيل الدخول</button>
       </form>
 
-      <!-- SIGNUP FORM -->
       <form id="signupForm" class="stack hidden">
         <div class="field">
           <label class="field-label" for="signupName" data-i18n="fullName">الاسم</label>
@@ -124,6 +120,10 @@
           <div class="pw-wrap">
             <input id="signupPassword" type="password" required minlength="6" autocomplete="new-password" class="input" data-i18n-placeholder="passwordPh" placeholder="6 حروف أو أرقام على الأقل" />
             <button type="button" class="pw-toggle" data-pw-target="signupPassword" aria-label="Show password">👁</button>
+          </div>
+          <div class="pw-meter hidden" id="pwMeter">
+            <div class="pw-meter-bar"><div class="pw-meter-fill" id="pwMeterFill"></div></div>
+            <span class="pw-meter-label" id="pwMeterLabel"></span>
           </div>
         </div>
         <div class="field">
@@ -141,8 +141,8 @@
     </div>
 
     <div class="auth-features">
+      <div class="auth-feat"><span>🔔</span><b data-i18n="navMeds">الأدوية</b></div>
       <div class="auth-feat"><span>📴</span><b data-i18n="featOffline">يعمل أوفلاين</b></div>
-      <div class="auth-feat"><span>👨‍👩‍👧‍👦</span><b data-i18n="featFamily">كل العيلة</b></div>
       <div class="auth-feat"><span>🩺</span><b data-i18n="featDoctor">بطاقة طبيب</b></div>
     </div>
   </div>
@@ -150,7 +150,6 @@
   <!-- MAIN APP SHELL -->
   <div id="appShell" class="app-shell hidden">
 
-    <!-- HEADER -->
     <header class="app-header">
       <div class="header-row">
         <div class="header-left">
@@ -177,7 +176,6 @@
       </div>
     </header>
 
-    <!-- CONTENT VIEWS -->
     <main class="app-main">
 
       <!-- VIEW 1: FAMILY HOME -->
@@ -208,7 +206,7 @@
 
         <div class="input-with-icon">
           <svg class="input-icon" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/></svg>
-          <input id="globalSearch" type="search" class="input" data-i18n-placeholder="globalSearchPh" placeholder="ابحث باسم فرد، دواء، دكتور، تشخيص، أو مؤشر..." />
+          <input id="globalSearch" type="search" class="input" data-i18n-placeholder="globalSearchPh" placeholder="ابحث: فرد، دواء، دكتور، أو تخصص..." />
           <button type="button" id="clearGlobalSearch" class="input-clear hidden" aria-label="Clear">✕</button>
         </div>
 
@@ -228,18 +226,23 @@
 
       <!-- VIEW 2: GLOBAL TIMELINE / RECORDS -->
       <section id="view-timeline" class="stack hidden fade-in">
+        <div id="expenseSummary" class="expense-strip hidden"></div>
         <div class="input-with-icon">
           <svg class="input-icon" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/></svg>
           <input id="timelineSearch" type="search" class="input" data-i18n-placeholder="recordSearchPh" placeholder="ابحث (دكتور، تخصص، تشخيص، ملاحظات)..." />
         </div>
         <div class="chip-row no-scrollbar" id="timelineMemberFilter"></div>
-        <div class="chip-row no-scrollbar" id="timelineTypeFilter"></div>
+        <div class="row-between">
+          <div class="chip-row no-scrollbar" id="timelineTypeFilter" style="flex:1;"></div>
+          <button type="button" id="exportCsvQuickBtn" class="btn btn-secondary btn-xs" style="flex-shrink:0;">📊 CSV</button>
+        </div>
         <div id="timelineList" class="stack"></div>
       </section>
 
-      <!-- VIEW 3: MEDICATIONS DASHBOARD -->
+      <!-- VIEW 3: MEDICATIONS DASHBOARD + ALARM CENTER -->
       <section id="view-meds" class="stack hidden fade-in">
-        <div id="medProgressCard" class="med-progress hidden"></div>
+        <div id="medAlarmBanner" class="alarm-banner"></div>
+        <div id="medProgressCard" class="card hidden"></div>
         <div class="row-between">
           <div class="chip-row no-scrollbar" id="medFilterRow" style="flex:1;"></div>
           <button type="button" class="btn btn-primary btn-sm" data-action="open-med-modal">+ <span data-i18n="addMed">إضافة دواء</span></button>
@@ -269,16 +272,46 @@
             </div>
             <span id="settingsModeBadge" class="badge badge-teal">--</span>
           </div>
-          <div id="familySpaceBlock" style="padding:0 15px 14px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:12px;">
+          <div id="cloudAccountActions" class="hidden" style="padding:10px 15px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" id="editNameBtn" class="btn btn-secondary btn-xs" data-i18n="editProfileName">تعديل الاسم المعروض</button>
+            <button type="button" id="openChangePwBtn" class="btn btn-secondary btn-xs" data-i18n="changePasswordBtn">تغيير كلمة المرور</button>
+          </div>
+          <div id="familySpaceBlock" style="padding:12px 15px 14px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);">
             <div class="settings-row-title" data-i18n="familySpaceTitle">مشاركة العيلة (رمز العائلة)</div>
             <div class="settings-row-sub" data-i18n="familySpaceSub">انسخ هذا الرمز أو أدخله في تليفون آخر من العيلة لفتح نفس الملف الطبي.</div>
             <div id="familyCodeDisplay" class="code-box">--</div>
             <div class="row-wrap">
               <button type="button" id="copyFamilyCodeBtn" class="btn btn-soft btn-sm" data-i18n="copyCode">نسخ الرمز</button>
+              <button type="button" id="regenInviteBtn" class="btn btn-secondary btn-sm" data-i18n="regenInviteBtn">تغيير رمز الدعوة</button>
               <button type="button" id="openJoinFamilyBtn" class="btn btn-secondary btn-sm" data-i18n="joinFamilyBtn">الانضمام لعائلة برمز</button>
               <button type="button" id="resetOwnFamilyBtn" class="btn btn-ghost btn-sm hidden" data-i18n="resetMyFamilyBtn">العودة لمساحتي الخاصة</button>
             </div>
           </div>
+        </div>
+
+        <div class="settings-group">
+          <p class="settings-group-title" data-i18n="alarmSectionTitle">منبّه وتنبيهات الأدوية</p>
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-title" id="settingsAlarmStatus">--</div>
+              <div class="settings-row-sub" id="settingsAlarmSub">--</div>
+            </div>
+            <button type="button" id="settingsEnableAlertsBtn" class="btn btn-primary btn-xs" data-i18n="enableAlertsBtn">تفعيل التنبيهات</button>
+          </div>
+          <div class="settings-row" style="flex-direction:column;align-items:stretch;">
+            <label class="settings-row-title" for="defaultSoundSelect" data-i18n="medSoundLabel">نغمة التنبيه</label>
+            <div class="row">
+              <select id="defaultSoundSelect" class="select" style="flex:1;"></select>
+              <button type="button" id="settingsTestBellBtn" class="btn btn-soft btn-sm" data-i18n="testBellBtn">تجربة صوت الجرس</button>
+            </div>
+          </div>
+          <button type="button" id="settingsExportAllIcsBtn" class="settings-row">
+            <div>
+              <div class="settings-row-title" data-i18n="exportAllMedsIcs">تصدير كل مواعيد الأدوية للتقويم (.ics)</div>
+              <div class="settings-row-sub" data-i18n="alarmIosHint"></div>
+            </div>
+            <span>⏰</span>
+          </button>
         </div>
 
         <div class="settings-group">
@@ -311,7 +344,10 @@
               <div class="settings-row-title" data-i18n="pinLockTitle">قفل التطبيق برمز PIN</div>
               <div class="settings-row-sub" id="pinStatusLabel" data-i18n="pinLockDisabled">غير مفعّل</div>
             </div>
-            <button type="button" id="togglePinBtn" class="btn btn-soft btn-sm" data-i18n="setPin">تفعيل PIN</button>
+            <div class="row" style="gap:6px;">
+              <button type="button" id="changePinBtn" class="btn btn-secondary btn-xs hidden" data-i18n="changePin">تغيير PIN</button>
+              <button type="button" id="togglePinBtn" class="btn btn-soft btn-sm" data-i18n="setPin">تفعيل PIN</button>
+            </div>
           </div>
         </div>
 
@@ -323,6 +359,13 @@
               <div class="settings-row-sub" data-i18n="exportJsonSub">يشمل كل الأفراد والسجلات والصور والأدوية والمواعيد</div>
             </div>
             <span>⬇️</span>
+          </button>
+          <button type="button" id="exportCsvBtn" class="settings-row">
+            <div>
+              <div class="settings-row-title" data-i18n="exportCsvTitle">تصدير السجل الطبي إلى Excel (CSV)</div>
+              <div class="settings-row-sub" data-i18n="exportCsvSub">مناسب للتأمين الطبي أو مراجعة الطبيب</div>
+            </div>
+            <span>📊</span>
           </button>
           <label class="settings-row" style="cursor:pointer;">
             <div>
@@ -346,9 +389,9 @@
           <a href="./download/MediVault.apk" download="MediVault.apk" class="settings-row">
             <div>
               <div class="settings-row-title" data-i18n="androidApkTitle">تحميل نسخة Android (APK)</div>
-              <div class="settings-row-sub" data-i18n="androidApkSub">ملف تثبيت مباشر لهواتف أندرويد مع دعم الكاميرا والرجوع التلقائي.</div>
+              <div class="settings-row-sub" data-i18n="androidApkSub">مع منبّه أندرويد حقيقي يرنّ حتى والتطبيق مغلق.</div>
             </div>
-            <span class="badge badge-green">APK</span>
+            <span class="badge badge-green">v2.1 APK</span>
           </a>
           <button type="button" id="openIosGuideBtn" class="settings-row">
             <div>
@@ -357,13 +400,21 @@
             </div>
             <span>📲</span>
           </button>
+          <button type="button" id="clearLocalBtn" class="settings-row hidden">
+            <div class="settings-row-title danger-row-text" data-i18n="clearLocalBtn">مسح جميع البيانات المحلية</div>
+            <span class="danger-row-text">🗑️</span>
+          </button>
+          <button type="button" id="deleteAccountBtn" class="settings-row hidden">
+            <div class="settings-row-title danger-row-text" data-i18n="deleteAccountBtn">حذف الحساب نهائياً</div>
+            <span class="danger-row-text">⚠️</span>
+          </button>
           <button type="button" id="logoutBtn" class="settings-row">
-            <div class="settings-row-title" style="color:var(--danger-text);" data-i18n="logout">تسجيل الخروج</div>
-            <span style="color:var(--danger-text);">↩</span>
+            <div class="settings-row-title danger-row-text" data-i18n="logout">تسجيل الخروج</div>
+            <span class="danger-row-text">↩</span>
           </button>
         </div>
 
-        <p class="form-hint" style="text-align:center;margin:4px 0 0;">MediVault • <span data-i18n="versionLabel">الإصدار 2.0</span></p>
+        <p class="form-hint" style="text-align:center;margin:4px 0 0;">MediVault • <span data-i18n="versionLabel">الإصدار 2.1</span></p>
       </section>
 
       <!-- VIEW 6: MEMBER PROFILE -->
@@ -371,7 +422,7 @@
         <div id="memberSummaryCard" class="card"></div>
 
         <div class="segmented segmented-4" id="memberTabs">
-          <button type="button" class="seg-btn active" data-mtab="records" data-i18n="tabRecords">السجل الطبي</button>
+          <button type="button" class="seg-btn active" data-mtab="records" data-i18n="tabRecords">السجل</button>
           <button type="button" class="seg-btn" data-mtab="meds" data-i18n="tabMeds">الأدوية</button>
           <button type="button" class="seg-btn" data-mtab="vitals" data-i18n="tabVitals">المؤشرات</button>
           <button type="button" class="seg-btn" data-mtab="appts" data-i18n="tabAppts">المواعيد</button>
@@ -412,12 +463,10 @@
       </section>
     </main>
 
-    <!-- FLOATING ADD BUTTON -->
     <button type="button" id="fabBtn" class="fab" aria-label="Add">
       <svg fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14m7-7H5"/></svg>
     </button>
 
-    <!-- BOTTOM NAVIGATION BAR -->
     <nav class="bottom-nav" id="bottomNav" aria-label="Primary Navigation">
       <button type="button" class="nav-item active" data-nav="family">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m10-5a4 4 0 11-8 0 4 4 0 018 0zm6 3a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -459,7 +508,7 @@
         <input type="hidden" id="mId" />
         <div class="field">
           <label class="field-label" for="mName" data-i18n="name">الاسم *</label>
-          <input id="mName" required class="input" />
+          <input id="mName" required maxlength="140" class="input" />
         </div>
         <div class="field-row">
           <div class="field">
@@ -493,20 +542,20 @@
         </div>
         <div class="field">
           <label class="field-label field-label-danger" for="mAllergies" data-i18n="allergies">حساسية الأدوية أو الأكل (إن وجدت)</label>
-          <input id="mAllergies" class="input input-danger" data-i18n-placeholder="allergiesPh" placeholder="مثال: بنسلين، سلفا، مكسرات" />
+          <input id="mAllergies" class="input input-danger" data-i18n-placeholder="allergiesPh" />
         </div>
         <div class="field">
           <label class="field-label" for="mChronic" data-i18n="chronic">الأمراض المزمنة</label>
-          <input id="mChronic" class="input" data-i18n-placeholder="chronicPh" placeholder="مثال: ضغط، سكر، حساسية صدر" />
+          <input id="mChronic" class="input" data-i18n-placeholder="chronicPh" />
         </div>
         <div class="field">
           <label class="field-label" for="mSurgeries" data-i18n="surgeries">عمليات سابقة / ملاحظات مهمة</label>
-          <input id="mSurgeries" class="input" data-i18n-placeholder="surgeriesPh" placeholder="مثال: عملية زائدة 2018" />
+          <input id="mSurgeries" class="input" data-i18n-placeholder="surgeriesPh" />
         </div>
         <div class="field-row">
           <div class="field">
             <label class="field-label" for="mEmergName" data-i18n="emergencyContact">جهة اتصال للطوارئ</label>
-            <input id="mEmergName" class="input" data-i18n-placeholder="emergencyNamePh" placeholder="الاسم" />
+            <input id="mEmergName" class="input" data-i18n-placeholder="emergencyNamePh" />
           </div>
           <div class="field">
             <label class="field-label" for="mEmergPhone" data-i18n="emergencyPhone">رقم تليفون الطوارئ</label>
@@ -544,8 +593,11 @@
         </div>
         <div class="field">
           <label class="field-label" for="rSpecialty" data-i18n="specialty">التخصص *</label>
-          <input id="rSpecialty" required class="input" data-i18n-placeholder="specialtyPh" placeholder="مثال: باطنة، أطفال، معمل تحاليل" />
+          <input id="rSpecialty" required class="input" data-i18n-placeholder="specialtyPh" />
           <div id="specialtyChips" class="chip-row no-scrollbar" style="margin-top:4px;"></div>
+        </div>
+        <div id="vaccineChipsWrap" class="hidden field">
+          <div id="vaccineChips" class="chip-row no-scrollbar"></div>
         </div>
         <div class="field-row">
           <div class="field">
@@ -570,7 +622,6 @@
           <input id="rFollowUp" type="date" class="input" />
           <span class="form-hint" data-i18n="followUpHint">لو كتبت تاريخ هنا هيضيفلك موعد متابعة تلقائي!</span>
         </div>
-
         <div class="field">
           <label class="field-label" data-i18n="attachmentLabel">مرفقات الروشتة / التحليل (حتى 6 صور، تُضغط تلقائياً)</label>
           <div class="upload-actions">
@@ -592,17 +643,16 @@
             <div id="rExistingGrid" class="preview-grid"></div>
           </div>
           <div id="rPendingWrap" class="hidden">
-            <span class="form-hint" style="display:block;margin-top:8px;font-weight:700;" id="rPendingLabel" data-i18n="newAttachments">مرفقات جديدة جاهزة للحفظ</span>
+            <span class="form-hint" style="display:block;margin-top:8px;font-weight:700;" data-i18n="newAttachments">مرفقات جديدة جاهزة للحفظ</span>
             <div id="rPendingGrid" class="preview-grid"></div>
           </div>
         </div>
-
         <button type="submit" id="saveRecordBtn" class="btn btn-primary btn-block" data-i18n="save">حفظ</button>
       </form>
     </div>
   </div>
 
-  <!-- MEDICATION MODAL -->
+  <!-- MEDICATION MODAL WITH FULL ALARM & SCHEDULE SETTINGS -->
   <div id="medModal" class="modal-backdrop hidden" data-backdrop-close="medModal">
     <div class="modal-sheet">
       <div class="sheet-handle"></div>
@@ -618,12 +668,12 @@
         </div>
         <div class="field">
           <label class="field-label" for="medName" data-i18n="medName">اسم الدواء *</label>
-          <input id="medName" required class="input" data-i18n-placeholder="medNamePh" placeholder="مثال: كونكور 5 مجم" />
+          <input id="medName" required class="input" data-i18n-placeholder="medNamePh" />
         </div>
         <div class="field-row">
           <div class="field">
             <label class="field-label" for="medDosage" data-i18n="medDosage">الجرعة</label>
-            <input id="medDosage" class="input" data-i18n-placeholder="medDosagePh" placeholder="مثال: قرص واحد بعد الفطار" />
+            <input id="medDosage" class="input" data-i18n-placeholder="medDosagePh" />
           </div>
           <div class="field">
             <label class="field-label" for="medFood" data-i18n="medFood">علاقة الأكل</label>
@@ -635,24 +685,67 @@
             </select>
           </div>
         </div>
+
+        <label class="toggle-row">
+          <span>🔔 <span data-i18n="medReminderToggle">تفعيل رنين المنبّه والإشعار لهذا الدواء</span></span>
+          <input id="medRemindEnabled" type="checkbox" checked />
+        </label>
+
         <div class="field">
-          <label class="field-label" data-i18n="medSchedule">أوقات الجرعة</label>
-          <div id="medSlotChips" class="chip-wrap"></div>
+          <div class="field-label">
+            <span data-i18n="medTimesLabel">مواعيد الجرعة الدقيقة</span>
+            <button type="button" id="addMedTimeBtn" class="btn btn-soft btn-xs" style="white-space:nowrap;flex-shrink:0;" data-i18n="addTimeBtn">+ إضافة ميعاد</button>
+          </div>
+          <div id="medQuickSlots" class="chip-wrap" style="margin-bottom:4px;"></div>
+          <div id="medTimesList" class="time-list"></div>
         </div>
+
+        <div class="field">
+          <label class="field-label" data-i18n="medDaysLabel">أيام التكرار</label>
+          <div id="medDaysChips" class="day-chips"></div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="medSound" data-i18n="medSoundLabel">نغمة التنبيه</label>
+          <div class="row">
+            <select id="medSound" class="select" style="flex:1;"></select>
+            <button type="button" id="medTestBellBtn" class="btn btn-soft btn-sm">🔔</button>
+          </div>
+        </div>
+
         <div class="field-row">
           <div class="field">
-            <label class="field-label" for="medDoctor" data-i18n="medDoctor">الدكتور الواصف</label>
-            <input id="medDoctor" class="input" />
+            <label class="field-label" for="medStartDate" data-i18n="medStartDate">تاريخ البداية</label>
+            <input id="medStartDate" type="date" class="input" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="medEndDate" data-i18n="medEndDate">تاريخ الانتهاء</label>
+            <input id="medEndDate" type="date" class="input" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label class="field-label" for="medPills" data-i18n="medPillsLabel">الكمية المتبقية</label>
+            <input id="medPills" type="number" min="0" max="9999" class="input" placeholder="30" />
           </div>
           <div class="field">
             <label class="field-label" for="medRefill" data-i18n="medRefillDate">موعد تجديد العبوة</label>
             <input id="medRefill" type="date" class="input" />
           </div>
         </div>
-        <div class="field">
-          <label class="field-label" for="medNotes" data-i18n="medNotes">ملاحظات إضافية</label>
-          <input id="medNotes" class="input" />
+
+        <div class="field-row">
+          <div class="field">
+            <label class="field-label" for="medDoctor" data-i18n="medDoctor">الدكتور الواصف</label>
+            <input id="medDoctor" class="input" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="medNotes" data-i18n="medNotes">ملاحظات إضافية</label>
+            <input id="medNotes" class="input" />
+          </div>
         </div>
+
         <button type="submit" id="saveMedBtn" class="btn btn-primary btn-block" data-i18n="save">حفظ</button>
       </form>
     </div>
@@ -671,12 +764,12 @@
         <div class="field">
           <label class="field-label" data-i18n="vitalName">اسم المؤشر *</label>
           <div id="vitalPresets" class="chip-row no-scrollbar" style="margin-bottom:4px;"></div>
-          <input id="vName" required class="input" data-i18n-placeholder="vitalNamePh" placeholder="مثال: ضغط الدم، السكر التراكمي" />
+          <input id="vName" required class="input" data-i18n-placeholder="vitalNamePh" />
         </div>
         <div class="field-row">
           <div class="field">
             <label class="field-label" for="vValue" data-i18n="vitalValue">القيمة *</label>
-            <input id="vValue" required class="input" style="direction:ltr;" data-i18n-placeholder="vitalValuePh" placeholder="120/80" />
+            <input id="vValue" required class="input" style="direction:ltr;" data-i18n-placeholder="vitalValuePh" />
           </div>
           <div class="field">
             <label class="field-label" for="vUnit" data-i18n="vitalUnit">الوحدة</label>
@@ -714,7 +807,7 @@
         </div>
         <div class="field">
           <label class="field-label" for="aTitle" data-i18n="apptTitle">عنوان الموعد / سبب الزيارة *</label>
-          <input id="aTitle" required class="input" data-i18n-placeholder="apptTitlePh" placeholder="مثال: متابعة سكر، كشف أسنان" />
+          <input id="aTitle" required class="input" data-i18n-placeholder="apptTitlePh" />
         </div>
         <div class="field-row">
           <div class="field">
@@ -725,6 +818,18 @@
             <label class="field-label" for="aTime" data-i18n="apptTime">الوقت</label>
             <input id="aTime" type="time" class="input" />
           </div>
+        </div>
+        <div class="field-row">
+          <label class="toggle-row" style="margin:0;">
+            <span>🔔 <span data-i18n="apptRemindToggle">تذكير</span></span>
+            <input id="aRemindEnabled" type="checkbox" checked />
+          </label>
+          <select id="aLeadMins" class="select">
+            <option value="0" data-i18n="leadAtTime">في نفس الموعد</option>
+            <option value="60" data-i18n="lead1h">قبل ساعة</option>
+            <option value="120" selected data-i18n="lead2h">قبل ساعتين</option>
+            <option value="1440" data-i18n="lead1d">قبل يوم</option>
+          </select>
         </div>
         <div class="field">
           <label class="field-label" for="aLocation" data-i18n="apptLocation">العيادة / المعمل / العنوان</label>
@@ -759,6 +864,46 @@
     </div>
   </div>
 
+  <!-- CHANGE PASSWORD MODAL -->
+  <div id="changePwModal" class="modal-backdrop hidden" data-backdrop-close="changePwModal">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3 class="modal-title" data-i18n="changePasswordTitle">تغيير كلمة المرور</h3>
+        <button type="button" class="icon-btn icon-btn-sm" data-close="changePwModal">✕</button>
+      </div>
+      <form id="changePwForm" class="modal-body">
+        <div class="field">
+          <label class="field-label" for="cpCurrent" data-i18n="currentPassword">كلمة المرور الحالية</label>
+          <input id="cpCurrent" type="password" required class="input" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="cpNew" data-i18n="newPassword">كلمة المرور الجديدة</label>
+          <input id="cpNew" type="password" required minlength="6" class="input" />
+        </div>
+        <div id="cpError" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block" data-i18n="save">حفظ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- DELETE ACCOUNT MODAL -->
+  <div id="deleteAccModal" class="modal-backdrop hidden" data-backdrop-close="deleteAccModal">
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3 class="modal-title" style="color:var(--danger-text);" data-i18n="deleteAccountBtn">حذف الحساب نهائياً</h3>
+        <button type="button" class="icon-btn icon-btn-sm" data-close="deleteAccModal">✕</button>
+      </div>
+      <form id="deleteAccForm" class="modal-body">
+        <p class="form-hint" style="margin:0;color:var(--danger-text);" data-i18n="deleteAccountConfirm"></p>
+        <input id="daPassword" type="password" required class="input" data-i18n-placeholder="currentPassword" />
+        <div id="daError" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-danger-solid btn-block" data-i18n="deleteAccountBtn">حذف الحساب نهائياً</button>
+      </form>
+    </div>
+  </div>
+
   <!-- PASSWORD RESET MODAL -->
   <div id="resetPwModal" class="modal-backdrop hidden" data-backdrop-close="resetPwModal">
     <div class="modal-sheet">
@@ -768,7 +913,7 @@
         <button type="button" class="icon-btn icon-btn-sm" data-close="resetPwModal">✕</button>
       </div>
       <form id="resetPwForm" class="modal-body">
-        <p class="form-hint" style="margin:0;" data-i18n="resetPasswordHint">أدخل بريدك الإلكتروني المسجّل لإرسال رابط إعادة التعيين.</p>
+        <p class="form-hint" style="margin:0;" data-i18n="resetPasswordHint"></p>
         <input id="resetPwEmail" type="email" required class="input" placeholder="name@gmail.com" style="direction:ltr;" />
         <p class="form-hint" style="margin:0;" data-i18n="resetLocalOnlyHint"></p>
         <div id="resetPwMsg" class="form-error hidden"></div>
@@ -827,6 +972,22 @@
     </div>
   </div>
 
+  <!-- RINGING MEDICATION ALARM OVERLAY -->
+  <div id="alarmRingModal" class="alarm-ring-backdrop hidden">
+    <div class="alarm-ring-card fade-in">
+      <div class="alarm-ring-bell"><span>🔔</span></div>
+      <h2 id="alarmRingTitle" style="margin:0;font-size:1.15rem;font-weight:800;" data-i18n="alarmRingingTitle">حان موعد الدواء!</h2>
+      <div id="alarmRingTime" class="alarm-ring-time tabular">08:00</div>
+      <div id="alarmRingDetails" style="font-size:0.95rem;font-weight:700;color:var(--text);"></div>
+      <div id="alarmRingSub" class="form-hint" style="font-size:0.84rem;"></div>
+      <div class="alarm-ring-actions">
+        <button type="button" id="alarmTakenBtn" class="btn btn-primary btn-block" style="min-height:50px;font-size:0.98rem;">✓ <span data-i18n="markTaken">أخذت الجرعة</span></button>
+        <button type="button" id="alarmSnoozeBtn" class="btn btn-soft btn-block">⏰ <span data-i18n="alarmSnooze10">تأجيل 10 دقائق</span></button>
+        <button type="button" id="alarmDismissBtn" class="btn btn-ghost btn-block" data-i18n="alarmDismiss">إيقاف التنبيه</button>
+      </div>
+    </div>
+  </div>
+
   <!-- FULLSCREEN ATTACHMENT VIEWER -->
   <div id="viewerModal" class="viewer-modal hidden">
     <div class="viewer-bar">
@@ -856,20 +1017,10 @@
     </div>
   </div>
 
-  <!-- TOASTS -->
+  <!-- TOASTS & PRINT AREA -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
-
-  <!-- PRINT AREA (PDF Export) -->
   <div id="printArea"></div>
 
-  <!-- APP ENTRY -->
   <script type="module" src="./app.js"></script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
-    }
-  </script>
 </body>
 </html>

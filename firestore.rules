@@ -1,20 +1,23 @@
 rules_version = '2';
 
 // ============================================================================
-// MediVault (ملفي الطبي) — Recommended Production Firestore Security Rules
-// Paste this into: Firebase Console -> Firestore Database -> Rules -> Publish
+// MediVault (ملفي الطبي) — Hardened Production Firestore Security Rules v2.1
+// Paste into: Firebase Console -> Firestore Database -> Rules -> Publish
 // ============================================================================
-// How it protects your family's medical records:
-// 1. Only signed-in users can access anything.
-// 2. Each user's profile doc lives at /users/{uid} and stores their `familyId`.
-// 3. Every member, record, medication, vital, appointment, medLog & attachment
-//    is strictly isolated to users sharing the same `familyId`.
-// 4. Nobody outside your family can read, edit, or delete your data even if
-//    they create an account on the public website.
+// Security guarantees:
+// 1. Only authenticated users can access any document.
+// 2. Family spaces live in /families/{familyId} with explicit `memberUids`
+//    (or legacy `familyId == auth.uid`). Strangers CANNOT join a family by
+//    guessing a UID or modifying their own /users/{uid}.familyId!
+// 3. Joining another family requires knowing a secret high-entropy invite
+//    token stored at /invites/{inviteCode} (listing /invites is forbidden!).
+// 4. Family admins can regenerate/revoke the invite code anytime.
+// 5. `ownerId` and `familyId` are immutable on updates.
+// 6. Collection names are strictly whitelisted.
 //
-// IMPORTANT: Before publishing these rules, open the new MediVault v2 app and
-// click "ربط البيانات بحسابي / Claim to My Account" on the legacy banner (if
-// shown) so all older records without `familyId` are stamped with your familyId!
+// NOTE: Before publishing these rules for the first time on an existing DB,
+// sign in to MediVault v2.1 and click "ربط البيانات بحسابي" if legacy records
+// without `familyId` are detected.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -29,25 +32,83 @@ service cloud.firestore {
         : request.auth.uid;
     }
 
-    function isInMyFamily(data) {
-      return isSignedIn() && data.familyId == myFamilyId();
+    function isFamilyMember(fid) {
+      return isSignedIn() && (
+        fid == request.auth.uid ||
+        (exists(/databases/$(database)/documents/families/$(fid)) &&
+         request.auth.uid in get(/databases/$(database)/documents/families/$(fid)).data.memberUids)
+      );
     }
 
+    function isFamilyAdmin(fid) {
+      return isSignedIn() && (
+        fid == request.auth.uid ||
+        (exists(/databases/$(database)/documents/families/$(fid)) &&
+         get(/databases/$(database)/documents/families/$(fid)).data.adminUid == request.auth.uid)
+      );
+    }
+
+    function hasValidInvite(fid, code) {
+      return code is string && code.size() >= 12
+        && exists(/databases/$(database)/documents/invites/$(code))
+        && get(/databases/$(database)/documents/invites/$(code)).data.familyId == fid;
+    }
+
+    // User profile: user may ONLY switch familyId to their own uid OR a family
+    // for which they present a matching secret `joinInviteCode`!
     match /users/{userId} {
-      allow read, write: if isSignedIn() && request.auth.uid == userId;
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId
+        && request.resource.data.familyId == request.auth.uid;
+      allow update: if isSignedIn() && request.auth.uid == userId
+        && (
+          request.resource.data.familyId == resource.data.familyId ||
+          request.resource.data.familyId == request.auth.uid ||
+          hasValidInvite(request.resource.data.familyId, request.resource.data.joinInviteCode)
+        );
+      allow delete: if isSignedIn() && request.auth.uid == userId;
     }
 
+    // Secret invite codes: NO listing allowed (prevents enumeration!)
+    match /invites/{inviteCode} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn() && isFamilyAdmin(request.resource.data.familyId);
+      allow update, delete: if isSignedIn() && isFamilyAdmin(resource.data.familyId);
+    }
+
+    // Family membership directory
+    match /families/{fid} {
+      allow read: if isFamilyMember(fid);
+      allow create: if isSignedIn()
+        && request.resource.data.adminUid == request.auth.uid
+        && request.auth.uid in request.resource.data.memberUids;
+      allow update: if isFamilyAdmin(fid) || (
+        // Allow self-joining strictly when providing a valid invite code
+        isSignedIn()
+        && request.resource.data.adminUid == resource.data.adminUid
+        && request.resource.data.memberUids.hasAll(resource.data.memberUids)
+        && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+        && request.auth.uid in request.resource.data.memberUids
+        && hasValidInvite(fid, request.resource.data.lastInviteCode)
+      );
+      allow delete: if isFamilyAdmin(fid);
+    }
+
+    // Medical collections strictly isolated to verified family members
     match /{colName}/{docId} {
       allow read: if colName in ['members', 'records', 'medications', 'vitals', 'appointments', 'attachments', 'medLogs']
-                  && isInMyFamily(resource.data);
+                  && isFamilyMember(resource.data.familyId);
       allow create: if colName in ['members', 'records', 'medications', 'vitals', 'appointments', 'attachments', 'medLogs']
-                    && request.resource.data.familyId == myFamilyId()
-                    && request.resource.data.ownerId == request.auth.uid;
+                    && isFamilyMember(request.resource.data.familyId)
+                    && request.resource.data.ownerId == request.auth.uid
+                    && request.resource.data.familyId == myFamilyId();
       allow update: if colName in ['members', 'records', 'medications', 'vitals', 'appointments', 'attachments', 'medLogs']
-                    && isInMyFamily(resource.data)
-                    && request.resource.data.familyId == resource.data.familyId;
+                    && isFamilyMember(resource.data.familyId)
+                    && request.resource.data.familyId == resource.data.familyId
+                    && request.resource.data.ownerId == resource.data.ownerId;
       allow delete: if colName in ['members', 'records', 'medications', 'vitals', 'appointments', 'attachments', 'medLogs']
-                    && isInMyFamily(resource.data);
+                    && isFamilyMember(resource.data.familyId);
     }
   }
 }

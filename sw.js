@@ -1,9 +1,10 @@
-const CACHE_NAME = 'medivault-v3';
+const CACHE_NAME = 'medivault-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './alarms.js',
   './i18n.js',
   './utils.js',
   './store.js',
@@ -47,7 +48,6 @@ self.addEventListener('fetch', (e) => {
 
   const url = new URL(req.url);
 
-  // Never cache Firebase Auth/Firestore dynamic API calls or APK binary downloads
   if (
     url.hostname.includes('firestore.googleapis.com') ||
     url.hostname.includes('identitytoolkit.googleapis.com') ||
@@ -57,7 +57,6 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // HTML navigation: network-first with 4s timeout -> cached fallback
   if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
     e.respondWith(
       fetchWithTimeout(req, 4000)
@@ -73,7 +72,6 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Static app assets & gstatic SDK / Google Fonts: stale-while-revalidate
   const isSameOrigin = url.origin === self.location.origin;
   const isStaticCdn =
     url.hostname === 'www.gstatic.com' ||
@@ -96,4 +94,25 @@ self.addEventListener('fetch', (e) => {
       })
     );
   }
+});
+
+// Handle Medication Alarm notification buttons (Taken / Snooze 10m)
+self.addEventListener('notificationclick', (e) => {
+  const action = e.action || 'open';
+  const data = (e.notification && e.notification.data) || {};
+  e.notification.close();
+
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+      const target = clientsList.find((c) => c.url.includes(self.location.origin)) || clientsList[0];
+      if (target) {
+        target.postMessage({ type: 'MV_ALARM_ACTION', action, data });
+        return target.focus ? target.focus() : undefined;
+      }
+      if (self.clients.openWindow) {
+        const q = data.kind === 'med' && data.medId ? `?alarmAction=${encodeURIComponent(action)}&medId=${encodeURIComponent(data.medId)}&slot=${encodeURIComponent(data.slot || '')}` : '';
+        return self.clients.openWindow('./index.html' + q);
+      }
+    })
+  );
 });

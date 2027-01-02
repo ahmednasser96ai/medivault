@@ -58,6 +58,27 @@ export const MED_SLOTS = [
   { value: 'night', ar: 'ليلاً', en: 'Night', icon: '🌙' }
 ];
 
+export const ALARM_SOUNDS = [
+  { value: 'bell', ar: '🔔 جرس كلاسيكي', en: '🔔 Classic Bell' },
+  { value: 'chime', ar: '🎵 نغمة هادئة', en: '🎵 Gentle Chime' },
+  { value: 'alarm', ar: '🚨 منبه قوي', en: '🚨 Urgent Alarm' }
+];
+
+export const WEEK_DAYS = [
+  { val: 6, ar: 'س', en: 'Sa' },
+  { val: 0, ar: 'ح', en: 'Su' },
+  { val: 1, ar: 'ن', en: 'Mo' },
+  { val: 2, ar: 'ث', en: 'Tu' },
+  { val: 3, ar: 'ر', en: 'We' },
+  { val: 4, ar: 'خ', en: 'Th' },
+  { val: 5, ar: 'ج', en: 'Fr' }
+];
+
+export const VACCINE_PRESETS = {
+  ar: ['BCG (الدرن)', 'شلل الأطفال', 'الخماسي', 'MMR', 'جديري مائي', 'الالتهاب الكبدي B', 'المكورات الرئوية', 'الأنفلونزا الموسمية', 'كوفيد-19'],
+  en: ['BCG', 'Polio', 'Pentavalent', 'MMR', 'Varicella', 'Hepatitis B', 'Pneumococcal', 'Seasonal Flu', 'COVID-19']
+};
+
 export const dict = {
   ar: {
     appTitle: 'ملفي الطبي',
@@ -377,7 +398,73 @@ export const dict = {
     confirmDeleteGeneric: 'هل أنت متأكد من الحذف؟ لا يمكن التراجع عن هذه الخطوة.',
     confirmBtn: 'نعم، احذف',
     opError: 'حدث خطأ أثناء الحفظ. تحقق من الاتصال أو الصلاحيات.',
-    versionLabel: 'الإصدار 2.0'
+    versionLabel: 'الإصدار 2.1',
+
+    // Alarms & Ringing Bell
+    alarmSectionTitle: 'منبّه وتنبيهات الأدوية',
+    alarmPermEnabled: 'الإشعارات مفعّلة ✓',
+    alarmPermNeeded: 'فعّل الإشعارات لاستقبال التنبيه',
+    alarmExactOk: 'المنبّه الدقيق (بالثانية) مفعّل ✓',
+    alarmExactWarn: 'فعّل «المنبّه الدقيق» ليرنّ التطبيق حتى وهو مغلق',
+    enableAlertsBtn: 'تفعيل التنبيهات',
+    testBellBtn: 'تجربة صوت الجرس',
+    testBellSent: 'تم تشغيل جرس التجربة!',
+    exportAllMedsIcs: 'تصدير كل مواعيد الأدوية للتقويم (.ics)',
+    exportMedIcs: 'منبه يومي بالتقويم',
+    medTimesLabel: 'مواعيد الجرعة الدقيقة (يرنّ المنبّه عند كل ميعاد)',
+    addTimeBtn: '+ إضافة ميعاد',
+    medDaysLabel: 'أيام التكرار',
+    medEveryDay: 'كل يوم',
+    medStartDate: 'تاريخ البداية',
+    medEndDate: 'تاريخ الانتهاء (للمضاد/الكورس)',
+    medPillsLabel: 'الكمية المتبقية (حبوب/جرعات)',
+    medPillsLow: 'قاربت على النفاد!',
+    medPillsLeft: 'متبقي',
+    medReminderToggle: 'تفعيل رنين المنبّه والإشعار لهذا الدواء',
+    medSoundLabel: 'نغمة التنبيه',
+    nextDoseLabel: 'الجرعة القادمة:',
+    alarmRingingTitle: 'حان موعد الدواء!',
+    alarmApptTitle: 'تذكير بموعد طبي!',
+    alarmSnooze10: 'تأجيل 10 دقائق',
+    alarmDismiss: 'إيقاف التنبيه',
+    alarmSnoozedToast: 'تم تأجيل المنبّه 10 دقائق',
+    alarmIosHint: 'على iPhone: اضغط «تصدير كل مواعيد الأدوية للتقويم» ليرنّ المنبه يومياً حتى والتطبيق مغلق.',
+    alarmAndroidNativeOk: 'منبّه أندرويد الأصلي مفعّل — سيرنّ الجرس حتى والتطبيق مغلق أو الشاشة مقفولة!',
+    adherence7d: 'الالتزام آخر 7 أيام',
+    apptRemindToggle: 'تذكير قبل الموعد',
+    leadAtTime: 'في نفس الموعد',
+    lead1h: 'قبل ساعة',
+    lead2h: 'قبل ساعتين',
+    lead1d: 'قبل يوم',
+
+    // Expenses & CSV
+    monthlySpend: 'مصاريف هذا الشهر',
+    totalSpend: 'إجمالي المصاريف',
+    exportCsvTitle: 'تصدير السجل الطبي إلى Excel (CSV)',
+    exportCsvSub: 'مناسب للتأمين الطبي أو مراجعة الطبيب',
+
+    // Account Security & Password Strength
+    pwWeak: 'ضعيفة',
+    pwMedium: 'متوسطة',
+    pwStrong: 'قوية ✓',
+    editProfileName: 'تعديل الاسم المعروض',
+    changePasswordBtn: 'تغيير كلمة المرور',
+    changePasswordTitle: 'تغيير كلمة المرور',
+    currentPassword: 'كلمة المرور الحالية',
+    newPassword: 'كلمة المرور الجديدة',
+    passwordChanged: 'تم تغيير كلمة المرور بنجاح!',
+    regenInviteBtn: 'تغيير رمز الدعوة',
+    regenInviteConfirm: 'توليد رمز دعوة جديد؟ سيبطل الرمز القديم لأي شخص لم ينضم بعد.',
+    inviteUpdated: 'تم تحديث رمز الدعوة الآمن!',
+    deleteAccountBtn: 'حذف الحساب نهائياً',
+    deleteAccountConfirm: 'تحذير: سيتم حذف حسابك وملف الدخول الخاص بك نهائياً. أدخل كلمة المرور للتأكيد.',
+    accountDeleted: 'تم حذف الحساب.',
+    clearLocalBtn: 'مسح جميع البيانات المحلية',
+    clearLocalConfirm: 'سيتم حذف كل البيانات المحفوظة على هذا الجهاز نهائياً. متأكد؟',
+    localCleared: 'تم مسح البيانات المحلية.',
+    pinLockedOut: 'محاولات خاطئة كثيرة — انتظر 30 ثانية.',
+    changePin: 'تغيير PIN',
+    securityAuditTitle: 'حماية البيانات'
   },
   en: {
     appTitle: 'MediVault',
@@ -683,6 +770,69 @@ export const dict = {
     confirmDeleteGeneric: 'Are you sure you want to delete this? This cannot be undone.',
     confirmBtn: 'Delete',
     opError: 'Could not save changes. Check connection or permissions.',
-    versionLabel: 'Version 2.0'
+    versionLabel: 'Version 2.1',
+
+    alarmSectionTitle: 'Medication Alarms & Notifications',
+    alarmPermEnabled: 'Notifications enabled ✓',
+    alarmPermNeeded: 'Enable notifications to receive alerts',
+    alarmExactOk: 'Exact alarm (on the second) active ✓',
+    alarmExactWarn: 'Allow Exact Alarms so the bell rings even when closed',
+    enableAlertsBtn: 'Enable Alerts',
+    testBellBtn: 'Test Bell Sound',
+    testBellSent: 'Test bell played!',
+    exportAllMedsIcs: 'Export All Med Alarms to Calendar (.ics)',
+    exportMedIcs: 'Daily Calendar Alarm',
+    medTimesLabel: 'Exact Dose Times (bell rings at each time)',
+    addTimeBtn: '+ Add Time',
+    medDaysLabel: 'Repeat Days',
+    medEveryDay: 'Every day',
+    medStartDate: 'Start Date',
+    medEndDate: 'End Date (course / antibiotic)',
+    medPillsLabel: 'Pills / Doses Remaining',
+    medPillsLow: 'Running low!',
+    medPillsLeft: 'left',
+    medReminderToggle: 'Enable alarm bell & notification for this med',
+    medSoundLabel: 'Alarm Sound',
+    nextDoseLabel: 'Next dose:',
+    alarmRingingTitle: 'Time for medication!',
+    alarmApptTitle: 'Appointment reminder!',
+    alarmSnooze10: 'Snooze 10 min',
+    alarmDismiss: 'Stop Alarm',
+    alarmSnoozedToast: 'Alarm snoozed for 10 minutes',
+    alarmIosHint: 'On iPhone: tap "Export All Med Alarms to Calendar" for guaranteed daily ringing even when closed.',
+    alarmAndroidNativeOk: 'Native Android alarm active — bell rings even when closed or locked!',
+    adherence7d: '7-Day Adherence',
+    apptRemindToggle: 'Remind before visit',
+    leadAtTime: 'At time of visit',
+    lead1h: '1 hour before',
+    lead2h: '2 hours before',
+    lead1d: '1 day before',
+
+    monthlySpend: 'This Month',
+    totalSpend: 'Total Spend',
+    exportCsvTitle: 'Export Records to Excel (CSV)',
+    exportCsvSub: 'Great for insurance claims or doctor reviews',
+
+    pwWeak: 'Weak',
+    pwMedium: 'Medium',
+    pwStrong: 'Strong ✓',
+    editProfileName: 'Edit Display Name',
+    changePasswordBtn: 'Change Password',
+    changePasswordTitle: 'Change Password',
+    currentPassword: 'Current Password',
+    newPassword: 'New Password',
+    passwordChanged: 'Password updated successfully!',
+    regenInviteBtn: 'Regenerate Invite Code',
+    regenInviteConfirm: 'Generate a new invite code? Any old code will stop working immediately.',
+    inviteUpdated: 'Invite code rotated!',
+    deleteAccountBtn: 'Delete Account Permanently',
+    deleteAccountConfirm: 'Warning: this permanently deletes your login account. Enter your password to confirm.',
+    accountDeleted: 'Account deleted.',
+    clearLocalBtn: 'Clear All Local Data',
+    clearLocalConfirm: 'This permanently wipes all data stored on this device. Continue?',
+    localCleared: 'Local data cleared.',
+    pinLockedOut: 'Too many wrong attempts — wait 30 seconds.',
+    changePin: 'Change PIN',
+    securityAuditTitle: 'Data Security'
   }
 };

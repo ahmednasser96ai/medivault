@@ -3,6 +3,8 @@ package com.medivault.family;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
@@ -19,6 +21,7 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
@@ -31,6 +34,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -38,16 +43,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * MediVault (ملفي الطبي) Android Wrapper Shell.
- * Hosts the offline-cached PWA securely with native camera capture,
- * file sharing (JSON backups, .ics calendar, images), tel:/WhatsApp handoff,
- * native PDF printing, and hardware Back button navigation.
+ * MediVault (ملفي الطبي) Android Shell v2.1.
+ * Hardened WebView wrapper with REAL native AlarmManager ringing medication
+ * alarms, camera/gallery capture, Share/Download bridge, PDF PrintManager,
+ * and strict origin verification on all JS bridge calls.
  */
 public class MainActivity extends Activity {
     private static final String APP_URL = "https://ahmednasser96ai.github.io/medivault/";
     private static final String APP_HOST = "ahmednasser96ai.github.io";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int REQ_CAMERA_PERM = 1002;
+    private static final int REQ_NOTIF_PERM = 1003;
 
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
@@ -63,6 +69,9 @@ public class MainActivity extends Activity {
         window.setStatusBarColor(Color.parseColor("#0F766E"));
         window.setNavigationBarColor(Color.parseColor("#0F766E"));
 
+        MedAlarmReceiver.ensureChannel(this);
+        purgeOldCacheFiles();
+
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#F3F7F6"));
         setContentView(webView);
@@ -74,19 +83,18 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setMediaPlaybackRequiresUserGesture(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setCacheMode(isOnline() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK);
-        s.setUserAgentString(s.getUserAgentString() + " MediVaultAndroid/2.0");
+        s.setUserAgentString(s.getUserAgentString() + " MediVaultAndroid/2.1");
 
         webView.addJavascriptInterface(new NativeBridge(), "MediVaultNative");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                return handleExternalUri(uri);
+                return handleExternalUri(request.getUrl());
             }
 
             @Override
@@ -108,8 +116,7 @@ public class MainActivity extends Activity {
                         return true;
                     }
                 });
-                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
-                transport.setWebView(temp);
+                ((WebView.WebViewTransport) resultMsg.obj).setWebView(temp);
                 resultMsg.sendToTarget();
                 return true;
             }
@@ -129,11 +136,40 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
-        } else {
-            webView.loadUrl(APP_URL);
+        if (savedInstanceState != null) webView.restoreState(savedInstanceState);
+        else webView.loadUrl(APP_URL);
+    }
+
+    private void purgeOldCacheFiles() {
+        long cutoff = System.currentTimeMillis() - 86_400_000L;
+        for (String folder : new String[]{"cam", "shared"}) {
+            File dir = new File(getCacheDir(), folder);
+            File[] files = dir.listFiles();
+            if (files == null) continue;
+            for (File f : files) {
+                if (f.isFile() && f.lastModified() < cutoff) f.delete();
+            }
         }
+    }
+
+    private boolean isTrustedOrigin() {
+        final String[] urlHolder = new String[1];
+        if (Thread.currentThread() == getMainLooper().getThread()) {
+            urlHolder[0] = webView.getUrl();
+        } else {
+            final Object lock = new Object();
+            runOnUiThread(() -> {
+                synchronized (lock) {
+                    urlHolder[0] = webView.getUrl();
+                    lock.notifyAll();
+                }
+            });
+            synchronized (lock) {
+                try { lock.wait(500); } catch (InterruptedException ignored) {}
+            }
+        }
+        String u = urlHolder[0];
+        return u != null && u.startsWith(APP_URL);
     }
 
     private boolean isOnline() {
@@ -153,12 +189,9 @@ public class MainActivity extends Activity {
         if (uri == null) return false;
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
-
         if ("file".equals(scheme)) return false;
         if ("https".equals(scheme) && APP_HOST.equals(host)) return false;
-        if ("https".equals(scheme) && (host.endsWith("firebaseapp.com") || host.endsWith("gstatic.com") || host.endsWith("googleapis.com"))) {
-            return false;
-        }
+        if ("https".equals(scheme) && (host.endsWith("firebaseapp.com") || host.endsWith("gstatic.com") || host.endsWith("googleapis.com"))) return false;
         openExternal(uri);
         return true;
     }
@@ -176,15 +209,12 @@ public class MainActivity extends Activity {
     private void launchFileChooser(WebChromeClient.FileChooserParams params) {
         try {
             String[] accepts = params != null ? params.getAcceptTypes() : new String[0];
-            boolean wantsImage = false;
-            boolean wantsPdf = false;
+            boolean wantsImage = false, wantsPdf = false;
             for (String a : accepts) {
                 if (a != null && a.contains("image")) wantsImage = true;
                 if (a != null && a.contains("pdf")) wantsPdf = true;
             }
-            if (accepts.length == 0 || (accepts.length == 1 && (accepts[0] == null || accepts[0].isEmpty()))) {
-                wantsImage = true;
-            }
+            if (accepts.length == 0 || (accepts.length == 1 && (accepts[0] == null || accepts[0].isEmpty()))) wantsImage = true;
 
             cameraOutputUri = null;
             Intent camIntent = null;
@@ -195,7 +225,6 @@ public class MainActivity extends Activity {
                     File camDir = new File(getCacheDir(), "cam");
                     if (!camDir.exists()) camDir.mkdirs();
                     String fname = "rx_" + System.currentTimeMillis() + ".jpg";
-                    File outFile = new File(camDir, fname);
                     cameraOutputUri = SharedFileProvider.uriForFile("cam", fname);
                     camIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
                     camIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraOutputUri);
@@ -210,34 +239,39 @@ public class MainActivity extends Activity {
 
             Intent docIntent = new Intent(Intent.ACTION_GET_CONTENT);
             docIntent.addCategory(Intent.CATEGORY_OPENABLE);
-            if (wantsPdf && !wantsImage) docIntent.setType("application/pdf");
-            else if (wantsImage) docIntent.setType("image/*");
-            else docIntent.setType("*/*");
-
+            docIntent.setType(wantsPdf && !wantsImage ? "application/pdf" : wantsImage ? "image/*" : "*/*");
             if (params != null && params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
                 docIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             }
-
             Intent chooser = Intent.createChooser(docIntent, "اختيار ملف");
-            if (camIntent != null) {
-                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camIntent});
-            }
+            if (camIntent != null) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camIntent});
             startActivityForResult(chooser, REQ_FILE_CHOOSER);
         } catch (Exception e) {
-            if (fileCallback != null) {
-                fileCallback.onReceiveValue(null);
-                fileCallback = null;
-            }
+            if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
         }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        if (requestCode == REQ_CAMERA_PERM) {
-            launchFileChooser(pendingParams);
+        if (requestCode == REQ_CAMERA_PERM) { launchFileChooser(pendingParams); return; }
+        if (requestCode == REQ_NOTIF_PERM) {
+            maybePromptExactAlarm();
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    private void maybePromptExactAlarm() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            if (am != null && !am.canScheduleExactAlarms()) {
+                try {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+                    i.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Exception ignored) {}
+            }
+        }
     }
 
     @Override
@@ -248,9 +282,7 @@ public class MainActivity extends Activity {
                 if (data != null && data.getClipData() != null) {
                     ClipData clip = data.getClipData();
                     List<Uri> list = new ArrayList<>();
-                    for (int i = 0; i < clip.getItemCount(); i++) {
-                        list.add(clip.getItemAt(i).getUri());
-                    }
+                    for (int i = 0; i < clip.getItemCount(); i++) list.add(clip.getItemAt(i).getUri());
                     results = list.toArray(new Uri[0]);
                 } else if (data != null && data.getData() != null) {
                     results = new Uri[]{data.getData()};
@@ -300,6 +332,7 @@ public class MainActivity extends Activity {
     private class NativeBridge {
         @JavascriptInterface
         public void saveFile(String textContent, String filename, String mimeType) {
+            if (!isTrustedOrigin()) return;
             runOnUiThread(() -> {
                 try {
                     File dir = new File(getCacheDir(), "shared");
@@ -309,14 +342,13 @@ public class MainActivity extends Activity {
                         fos.write(textContent.getBytes(StandardCharsets.UTF_8));
                     }
                     shareCachedFile(out, mimeType);
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "تعذّر حفظ الملف", Toast.LENGTH_SHORT).show();
-                }
+                } catch (Exception e) { Toast.makeText(MainActivity.this, "تعذّر حفظ الملف", Toast.LENGTH_SHORT).show(); }
             });
         }
 
         @JavascriptInterface
         public void saveDataUrl(String dataUrl, String filename, String mimeType) {
+            if (!isTrustedOrigin()) return;
             runOnUiThread(() -> {
                 try {
                     int comma = dataUrl.indexOf(',');
@@ -325,18 +357,15 @@ public class MainActivity extends Activity {
                     File dir = new File(getCacheDir(), "shared");
                     if (!dir.exists()) dir.mkdirs();
                     File out = new File(dir, sanitizeFilename(filename));
-                    try (FileOutputStream fos = new FileOutputStream(out)) {
-                        fos.write(bytes);
-                    }
+                    try (FileOutputStream fos = new FileOutputStream(out)) { fos.write(bytes); }
                     shareCachedFile(out, mimeType);
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "تعذّر حفظ الملف", Toast.LENGTH_SHORT).show();
-                }
+                } catch (Exception e) { Toast.makeText(MainActivity.this, "تعذّر حفظ الملف", Toast.LENGTH_SHORT).show(); }
             });
         }
 
         @JavascriptInterface
         public void printPage(String jobName) {
+            if (!isTrustedOrigin()) return;
             runOnUiThread(() -> {
                 try {
                     PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
@@ -344,8 +373,80 @@ public class MainActivity extends Activity {
                     String safeName = sanitizeFilename(jobName);
                     PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(safeName);
                     pm.print(safeName, adapter, new PrintAttributes.Builder().build());
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "تعذّرت الطباعة", Toast.LENGTH_SHORT).show();
+                } catch (Exception e) { Toast.makeText(MainActivity.this, "تعذّرت الطباعة", Toast.LENGTH_SHORT).show(); }
+            });
+        }
+
+        @JavascriptInterface
+        public void syncMedicationAlarms(String json) {
+            if (!isTrustedOrigin()) return;
+            AlarmStore.saveMedAlarms(MainActivity.this, json);
+            AlarmScheduler.rescheduleAll(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void syncAppointmentAlarms(String json) {
+            if (!isTrustedOrigin()) return;
+            AlarmStore.saveApptAlarms(MainActivity.this, json);
+            AlarmScheduler.rescheduleAll(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void clearAllAlarms() {
+            if (!isTrustedOrigin()) return;
+            AlarmSoundPlayer.stop();
+            AlarmStore.clearAll(MainActivity.this);
+            AlarmScheduler.rescheduleAll(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public String consumePendingTakenLogs() {
+            if (!isTrustedOrigin()) return "[]";
+            return AlarmStore.consumePendingTaken(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void testNativeBell(String sound, String lang) {
+            if (!isTrustedOrigin()) return;
+            runOnUiThread(() -> MedAlarmReceiver.showTestNotification(MainActivity.this, sound, !"en".equals(lang)));
+        }
+
+        @JavascriptInterface
+        public void stopNativeBell() {
+            if (!isTrustedOrigin()) return;
+            AlarmSoundPlayer.stop();
+        }
+
+        @JavascriptInterface
+        public String getAlarmPermissionStatus() {
+            try {
+                boolean notifOk = true;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notifOk = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+                } else {
+                    NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null) notifOk = nm.areNotificationsEnabled();
+                }
+                boolean exactOk = true;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                    exactOk = am != null && am.canScheduleExactAlarms();
+                }
+                return new JSONObject().put("notifications", notifOk).put("exactAlarm", exactOk).toString();
+            } catch (Exception e) {
+                return "{\"notifications\":false,\"exactAlarm\":false}";
+            }
+        }
+
+        @JavascriptInterface
+        public void requestAlarmPermissions() {
+            if (!isTrustedOrigin()) return;
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
+                } else {
+                    maybePromptExactAlarm();
                 }
             });
         }
